@@ -552,6 +552,28 @@ namespace NeantBoost
             AppendLog("Copied shareable Markdown before/after proof report to clipboard.");
         }
 
+        private void BtnSaveCard_Click(object sender, RoutedEventArgs e)
+        {
+            if (_report == null) return;
+            var dlg = new SaveFileDialog
+            {
+                Filter = "PNG Image (*.png)|*.png",
+                FileName = $"neant-boost-proof-{_report.PerformanceScore}.png"
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                try
+                {
+                    ProofCardExporter.ExportProofCardPng(_report, dlg.FileName, _initialScore, _initialFreeDiskGb);
+                    AppendLog("Saved 1200x630 shareable Proof Card PNG to: " + dlg.FileName);
+                }
+                catch (Exception ex)
+                {
+                    AppendLog("Proof Card export error: " + ex.Message);
+                }
+            }
+        }
+
         private async void BtnCheckUpdate_Click(object sender, RoutedEventArgs e)
         {
             BtnCheckUpdate.IsEnabled = false;

@@ -1,4 +1,4 @@
-# NEANT BOOST v2.0
+# NEANT BOOST v2.1
 
 **The free, zero-telemetry, open-source Windows 10/11 PC & Developer Optimizer by [Neant TV](https://neant.tv/boost).**
 
@@ -6,15 +6,27 @@ No paywalls, no "PRO" upsells, no background adware, no placebo snake-oil script
 
 ---
 
-## Download or Run (Two Ways)
+## Download or Run (Four Ways)
 
-### 1. Native Windows App (`NeantBoost.exe`, ~180 KB — Zero Runtime Required)
+### 1. Native Windows App (`NeantBoost.exe`, ~186 KB — Zero Runtime Required)
 Download the single-file native WPF executable from **[neant.tv/boost](https://neant.tv/boost)** or **[GitHub Releases](https://github.com/GeoffreyKnobloch/neant-boost/releases)** (built on `.NET Framework 4.8`, pre-installed on every Windows 10 & Windows 11 PC).
 
 - Starts **without Admin** and **zero network requests** so you can audit offline and read-only first.
 - Prompts for Windows UAC **only** when you click **Apply Selected Boosts**, **Flush Standby RAM**, or **Restore Last Backup**.
+- Export a 1-click **1200×630 Obsidian/Gold Proof Card PNG** (`Proof Card PNG` button or `NeantBoost.exe --export-card proof.png`) to share your real Before → After Boost Score.
 
-### 2. Zero-Install Inspectable PowerShell Edition
+### 2. Scoop Package Manager (Works Today)
+```powershell
+scoop bucket add neant https://github.com/GeoffreyKnobloch/neant-boost
+scoop install neant/neant-boost
+```
+
+### 3. Windows Package Manager (`winget`)
+```powershell
+winget install NeantCorp.NeantBoost
+```
+
+### 4. Zero-Install Inspectable PowerShell Edition
 Inspect every line at [`https://neant.tv/boost.ps1`](https://neant.tv/boost.ps1), or run directly in PowerShell:
 
 ```powershell

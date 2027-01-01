@@ -39,13 +39,22 @@ if (Test-Path $exe) {
     $md = Get-Content $tmpMd -Raw
     $jObj = Get-Content $tmpJson -Raw | ConvertFrom-Json
     Remove-Item $tmpMd, $tmpJson -Force -ErrorAction SilentlyContinue
-    if ($md -notmatch "NEANT BOOST v2.0.0" -or $md -notmatch "## Findings") {
+    if ($md -notmatch "NEANT BOOST v2.1.0" -or $md -notmatch "## Findings") {
         throw "NeantBoost.exe --audit Markdown output invalid."
     }
-    if ($jObj.version -ne "2.0.0" -or $null -eq $jObj.score) {
+    if ($jObj.version -ne "2.1.0" -or $null -eq $jObj.score) {
         throw "NeantBoost.exe --audit --json output invalid."
     }
     Write-Host "   PASS: NeantBoost.exe v$($jObj.version) audit OK (Score: $($jObj.score)/100, Findings: $($jObj.findings.Count))."
+
+    Write-Host "5. Running NeantBoost.exe --export-card (1200x630 PNG Proof Card)..."
+    $tmpPng = Join-Path $env:TEMP ("neant-boost-card-" + [guid]::NewGuid().ToString("N") + ".png")
+    $p3 = Start-Process -FilePath $exe -ArgumentList "--export-card `"$tmpPng`"" -Wait -PassThru
+    if ($p3.ExitCode -ne 0 -or -not (Test-Path $tmpPng) -or (Get-Item $tmpPng).Length -lt 5000) {
+        throw "NeantBoost.exe --export-card failed."
+    }
+    Write-Host "   PASS: Proof Card PNG generated ($((Get-Item $tmpPng).Length) bytes)."
+    Remove-Item $tmpPng -Force -ErrorAction SilentlyContinue
     Write-Host $md
 }
 Write-Host "ALL NEANT BOOST v2.0 SMOKE TESTS PASSED!"

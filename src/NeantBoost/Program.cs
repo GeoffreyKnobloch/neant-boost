@@ -30,6 +30,19 @@ namespace NeantBoost
                     return 0;
                 }
 
+                if (cmd == "--export-card")
+                {
+                    string outPng = GetArgValue(args, "--export-card");
+                    if (string.IsNullOrWhiteSpace(outPng))
+                        outPng = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "neant-boost-proof.png");
+                    var report = SystemAuditor.RunAudit();
+                    int? initScore = null;
+                    string beforeArg = GetArgValue(args, "--before-score");
+                    if (int.TryParse(beforeArg, out int parsedBefore)) initScore = parsedBefore;
+                    ProofCardExporter.ExportProofCardPng(report, outPng, initScore, null);
+                    return 0;
+                }
+
                 if (cmd == "--flush-ram")
                 {
                     string logFile = GetArgValue(args, "--log");
