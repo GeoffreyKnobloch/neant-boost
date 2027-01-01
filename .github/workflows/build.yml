@@ -21,10 +21,12 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Build NeantBoost.exe (net48 WPF)
-        run: dotnet build src/NeantBoost/NeantBoost.csproj -c Release
+      - name: Build NeantBoost.exe & NeantBoost-Express.exe (net48 WPF)
+        run: |
+          dotnet build src/NeantBoost/NeantBoost.csproj -c Release
+          dotnet build src/NeantBoost.Express/NeantBoost.Express.csproj -c Release
 
-      - name: Run Smoke Tests (PowerShell AST + CLI Audit)
+      - name: Run Smoke Tests (PowerShell AST + Dual-Edition CLI Audit & Proof Card)
         shell: pwsh
         run: ./test/smoke.ps1
 
@@ -32,9 +34,11 @@ jobs:
         shell: pwsh
         run: |
           $exe = "src/NeantBoost/bin/Release/net48/NeantBoost.exe"
+          $exp = "src/NeantBoost.Express/bin/Release/net48/NeantBoost-Express.exe"
           $h1 = (Get-FileHash $exe -Algorithm SHA256).Hash
-          $h2 = (Get-FileHash "NeantBoost.ps1" -Algorithm SHA256).Hash
-          @("$h1  NeantBoost.exe", "$h2  NeantBoost.ps1") | Set-Content SHA256SUMS.txt -Encoding ASCII
+          $h2 = (Get-FileHash $exp -Algorithm SHA256).Hash
+          $h3 = (Get-FileHash "NeantBoost.ps1" -Algorithm SHA256).Hash
+          @("$h1  NeantBoost.exe", "$h2  NeantBoost-Express.exe", "$h3  NeantBoost.ps1") | Set-Content SHA256SUMS.txt -Encoding ASCII
           Get-Content SHA256SUMS.txt
 
       - name: Upload Artifact
@@ -43,5 +47,6 @@ jobs:
           name: neant-boost-win-x64
           path: |
             src/NeantBoost/bin/Release/net48/NeantBoost.exe
+            src/NeantBoost.Express/bin/Release/net48/NeantBoost-Express.exe
             NeantBoost.ps1
             SHA256SUMS.txt

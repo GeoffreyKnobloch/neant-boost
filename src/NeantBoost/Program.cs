@@ -43,11 +43,25 @@ namespace NeantBoost
                     return 0;
                 }
 
+                if (cmd == "--capture-ui")
+                {
+                    string outDir = GetArgValue(args, "--capture-ui");
+                    if (string.IsNullOrWhiteSpace(outDir))
+                        outDir = Path.Combine(Environment.CurrentDirectory, "ui-captures");
+                    var capApp = new Application();
+                    var win = new MainWindow(captureMode: true);
+                    win.CaptureAllViewsToDirectory(outDir);
+                    return 0;
+                }
+
                 if (cmd == "--flush-ram")
                 {
                     string logFile = GetArgValue(args, "--log");
+                    string progressFile = GetArgValue(args, "--progress");
+                    WriteProgress(progressFile, 45, "Flushing Windows Standby RAM cache...");
                     string result = Win32Native.FlushStandbyMemoryList();
                     WriteStamped(logFile, result);
+                    WriteProgress(progressFile, 100, "Standby RAM refreshed.");
                     return 0;
                 }
 
@@ -69,7 +83,9 @@ namespace NeantBoost
                 {
                     string planFile = GetArgValue(args, "--apply-plan");
                     string logFile = GetArgValue(args, "--log");
+                    string progressFile = GetArgValue(args, "--progress");
                     bool restorePoint = !args.Any(a => string.Equals(a, "--no-restore-point", StringComparison.OrdinalIgnoreCase));
+                    bool flushAfter = args.Any(a => string.Equals(a, "--flush-after", StringComparison.OrdinalIgnoreCase));
                     var ids = new List<string>();
                     if (!string.IsNullOrEmpty(planFile) && File.Exists(planFile))
                     {
@@ -79,14 +95,22 @@ namespace NeantBoost
                             if (t.Length > 0) ids.Add(t);
                         }
                     }
-                    OptimizationEngine.ApplyPlan(ids, restorePoint, msg => WriteStamped(logFile, msg));
+                    OptimizationEngine.ApplyPlan(
+                        ids,
+                        restorePoint,
+                        msg => WriteStamped(logFile, msg),
+                        flushStandbyRam: flushAfter,
+                        progress: (pct, stage) => WriteProgress(progressFile, pct, stage));
                     return 0;
                 }
 
                 if (cmd == "--rollback")
                 {
                     string logFile = GetArgValue(args, "--log");
+                    string progressFile = GetArgValue(args, "--progress");
+                    WriteProgress(progressFile, 35, "Restoring previous backup snapshot...");
                     OptimizationEngine.RestoreLatestBackup(msg => WriteStamped(logFile, msg));
+                    WriteProgress(progressFile, 100, "Backup restored.");
                     return 0;
                 }
             }
@@ -107,6 +131,12 @@ namespace NeantBoost
             {
                 Console.WriteLine(stamped);
             }
+        }
+
+        private static void WriteProgress(string progressFile, int pct, string stage)
+        {
+            if (string.IsNullOrEmpty(progressFile)) return;
+            try { File.WriteAllText(progressFile, $"{pct}|{stage}", Encoding.UTF8); } catch { }
         }
 
         private static string GetArgValue(string[] args, string flag)

@@ -40,7 +40,7 @@ namespace NeantBoost
 
     public static class Win32Native
     {
-        public const string Version = "2.1.0";
+        public const string Version = "3.0.0";
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
         private struct DISPLAY_DEVICE

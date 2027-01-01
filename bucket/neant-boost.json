@@ -1,12 +1,12 @@
 {
-    "version": "2.1.0",
-    "description": "Free, zero-telemetry, MIT open-source Windows 10/11 PC & Developer Optimizer by Neant TV (0-100 Score, EDID Monitor Hz Unlocker, Standby RAM Purger, Startup Manager, Proof Card PNG & 1-Click Rollback).",
+    "version": "3.0.0",
+    "description": "Free, zero-telemetry, MIT open-source Windows 10/11 PC & Dev Optimizer by Neant TV — beginner-friendly Quick Boost Home + full Advanced menus, EDID monitor Hz unlocker, Standby RAM purger, Startup Manager, Proof Card PNG & 1-click Rollback.",
     "homepage": "https://neant.tv/boost",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/GeoffreyKnobloch/neant-boost/releases/download/v2.1.0/NeantBoost.exe",
-            "hash": "272bb71d5c30bb6ca148f21303b1e0d07d7f9d1c53c41fbcf6602fd8a4403bab"
+            "url": "https://github.com/GeoffreyKnobloch/neant-boost/releases/download/v3.0.0/NeantBoost.exe",
+            "hash": "56c0fa21f3af85c2fa7d5ad416ddfa253c39c420713a6a2a09f2f10837e5d289"
         }
     },
     "bin": [

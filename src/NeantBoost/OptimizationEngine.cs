@@ -75,42 +75,115 @@ namespace NeantBoost
             }
         }
 
-        public static void ApplyPlan(IEnumerable<string> selectedIds, bool createRestorePoint, Action<string> log)
+        public static List<string> SelectGoalPlan(SystemAuditReport audit, string goal)
+        {
+            var result = new List<string>();
+            if (audit == null) return result;
+            string g = (goal ?? "gaming").ToLowerInvariant();
+
+            if (g == "express")
+            {
+                string coreTag = (audit.HasDiscreteGpu && !audit.IsLaptop) ? "gamer" : "creator";
+                foreach (var f in audit.Findings)
+                {
+                    if (f.Status != "ACTIONABLE") continue;
+                    if (f.Id == "dev_defender") continue;
+                    if (f.Category == "core" && f.Presets != null && f.Presets.Contains(coreTag))
+                        result.Add(f.Id);
+                    else if (f.Category == "dev")
+                        result.Add(f.Id);
+                }
+                return result;
+            }
+
+            if (g == "balanced")
+            {
+                var safeCore = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    "display_hz", "gpu_latency", "power_usb", "ssd_ntfs", "smart_pagefile", "safe_cleanup", "privacy_bloat"
+                };
+                foreach (var f in audit.Findings)
+                {
+                    if (f.Status == "ACTIONABLE" && safeCore.Contains(f.Id))
+                        result.Add(f.Id);
+                }
+                return result;
+            }
+
+            string presetTag = g == "workdev" ? "developer"
+                             : g == "creator" ? "creator"
+                             : g == "minimal" ? "minimal"
+                             : "gamer";
+            foreach (var f in audit.Findings)
+            {
+                if (f.Status != "ACTIONABLE") continue;
+                if (f.Id == "dev_defender") continue;
+                if (f.Presets != null && f.Presets.Contains(presetTag))
+                    result.Add(f.Id);
+            }
+            return result;
+        }
+
+        public static void ApplyPlan(
+            IEnumerable<string> selectedIds,
+            bool createRestorePoint,
+            Action<string> log,
+            bool flushStandbyRam = false,
+            Action<int, string> progress = null)
         {
             var ids = new HashSet<string>(selectedIds ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
-            if (ids.Count == 0)
+            if (ids.Count == 0 && !flushStandbyRam)
             {
                 log("No optimizations selected.");
                 return;
             }
 
+            progress?.Invoke(8, "Verifying hardware & safety checks...");
             var audit = SystemAuditor.RunAudit();
-            bool needsAdmin = audit.Findings.Any(f => ids.Contains(f.Id) && f.RequiresAdmin);
+            bool needsAdmin = flushStandbyRam || audit.Findings.Any(f => ids.Contains(f.Id) && f.RequiresAdmin);
             if (needsAdmin && !Win32Native.IsAdministrator())
             {
                 log("ERROR: Administrator privileges are required for the selected system optimizations.");
                 return;
             }
 
+            // Fast maintenance path when PC is already peak-tuned (0 tweaks needed, just Standby RAM + stale temp)
+            if (ids.Count == 0 && flushStandbyRam)
+            {
+                if (audit.ReclaimableMb >= 25.0)
+                {
+                    progress?.Invoke(45, "Cleaning old temporary files...");
+                    CleanStaleTemp(log);
+                }
+                progress?.Invoke(78, "Flushing Windows Standby RAM cache...");
+                log(Win32Native.FlushStandbyMemoryList());
+                progress?.Invoke(100, "Quick RAM & cache refresh complete.");
+                log($"=== NEANT BOOST v{Win32Native.Version} QUICK REFRESH COMPLETE ===");
+                return;
+            }
+
+            progress?.Invoke(14, "Saving automatic snapshot backup...");
             string backupDir = CreateBackupSnapshot(audit, log);
             log($"Snapshot backup saved: {backupDir}");
 
             if (createRestorePoint && needsAdmin && Win32Native.IsAdministrator())
             {
+                progress?.Invoke(24, "Creating Windows System Restore Point...");
                 log("Creating Windows System Restore Point (Double Safety Net)...");
-                RunPowerShell("Checkpoint-Computer -Description 'NEANT BOOST v2.0 Pre-Apply' -RestorePointType MODIFY_SETTINGS -ErrorAction SilentlyContinue", log);
+                RunPowerShell($"Checkpoint-Computer -Description 'NEANT BOOST v{Win32Native.Version} Pre-Apply' -RestorePointType MODIFY_SETTINGS -ErrorAction SilentlyContinue", log);
                 log("System Restore Point checkpoint requested (skipped silently if System Restore is disabled on C:).");
             }
 
             if (ids.Contains("display_hz"))
             {
+                progress?.Invoke(34, "Unlocking native monitor refresh rates...");
                 log("=== Unlocking Native Monitor Refresh Rates ===");
                 foreach (var line in Win32Native.UnlockMaxRefreshRates()) log(line);
             }
 
             if (ids.Contains("gpu_latency"))
             {
-                log("=== Applying GPU HAGS, MSI Mode, Game Mode & Low-Latency Scheduler ===");
+                progress?.Invoke(44, "Tuning GPU HAGS, MSI Mode & game scheduler...");
                 if (audit.HasDiscreteGpu)
                 {
                     SetRegDword(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 2, log);
@@ -137,6 +210,7 @@ namespace NeantBoost
 
             if (ids.Contains("mouse_raw"))
             {
+                progress?.Invoke(52, "Applying 1:1 raw mouse input...");
                 log("=== Applying Raw 1:1 Mouse Input (Disabling Enhance Pointer Precision) ===");
                 bool ok = Win32Native.SetMouseAcceleration(false);
                 log(ok ? "Mouse acceleration disabled live (1:1 linear pointer input active immediately)." : "Mouse accel update skipped.");
@@ -144,6 +218,7 @@ namespace NeantBoost
 
             if (ids.Contains("network_latency"))
             {
+                progress?.Invoke(58, "Optimizing low-latency network stack...");
                 log("=== Tuning Competitive Network Stack (TCPNoDelay & QoS) ===");
                 foreach (var guid in audit.ActiveNicGuids)
                 {
@@ -158,6 +233,7 @@ namespace NeantBoost
 
             if (ids.Contains("power_usb"))
             {
+                progress?.Invoke(64, "Tuning power plan & USB anti-stutter...");
                 log("=== Tuning Power Plan & USB Anti-Stutter ===");
                 RunSilent("powercfg.exe", "/SETACVALUEINDEX SCHEME_CURRENT SUB_DISK DISKIDLE 0");
                 RunSilent("powercfg.exe", "/SETACVALUEINDEX SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0");
@@ -176,6 +252,7 @@ namespace NeantBoost
 
             if (ids.Contains("ssd_ntfs"))
             {
+                progress?.Invoke(70, "Accelerating SSD & NTFS I/O...");
                 log("=== Applying SSD & NTFS I/O Acceleration ===");
                 log("NTFS LastAccess: " + RunCapture("fsutil.exe", "behavior set disablelastaccess 1").Trim());
                 log("NTFS 8.3 names: " + RunCapture("fsutil.exe", "8dot3name set C: 1").Trim());
@@ -201,6 +278,7 @@ namespace NeantBoost
 
             if (ids.Contains("safe_cleanup"))
             {
+                progress?.Invoke(76, "Cleaning stale temporary files (>24h)...");
                 log("=== Running Deep Safe Temp & Cache Cleanup (>24h only) ===");
                 CleanStaleTemp(log);
                 CleanDir(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp"), log);
@@ -211,6 +289,7 @@ namespace NeantBoost
 
             if (ids.Contains("privacy_bloat"))
             {
+                progress?.Invoke(82, "Locking telemetry, P2P updates & widgets off...");
                 log("=== Applying Persistent Telemetry, P2P Update, Widgets & UI Lockdown ===");
                 SetRegDword(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", 0, log);
                 SetRegDword(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 0, log);
@@ -296,12 +375,21 @@ namespace NeantBoost
 
             if (ids.Contains("dev_wsearch") && audit.DetectedDevFolders.Count > 0)
             {
+                progress?.Invoke(89, "Excluding dev folders from Windows Search...");
                 log("=== Excluding Dev Repo Folders from Windows Search (COM SaveAll) ===");
                 foreach (var line in Win32Native.ExcludePathsFromWindowsSearch(audit.DetectedDevFolders)) log(line);
                 RunPowerShell("Restart-Service WSearch -Force -ErrorAction SilentlyContinue", log);
             }
 
-            log("=== NEANT BOOST v2.0 COMPLETE — Reboot when convenient to finalize kernel/pagefile/HAGS changes ===");
+            if (flushStandbyRam && Win32Native.IsAdministrator())
+            {
+                progress?.Invoke(94, "Flushing Windows Standby RAM cache...");
+                log("=== Flushing Windows Standby RAM Cache ===");
+                log(Win32Native.FlushStandbyMemoryList());
+            }
+
+            progress?.Invoke(100, "Optimization complete.");
+            log($"=== NEANT BOOST v{Win32Native.Version} COMPLETE — Reboot when convenient to finalize kernel/pagefile/HAGS changes ===");
         }
 
         public static void RestoreLatestBackup(Action<string> log)

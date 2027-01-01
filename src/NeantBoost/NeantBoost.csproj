@@ -12,12 +12,12 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>neant-boost.ico</ApplicationIcon>
     <StartupObject>NeantBoost.Program</StartupObject>
-    <Version>2.1.0</Version>
-    <AssemblyVersion>2.1.0.0</AssemblyVersion>
-    <FileVersion>2.1.0.0</FileVersion>
+    <Version>3.0.0</Version>
+    <AssemblyVersion>3.0.0.0</AssemblyVersion>
+    <FileVersion>3.0.0.0</FileVersion>
     <Product>NEANT BOOST</Product>
     <Company>Neant Corp (neant.tv)</Company>
-    <Description>Free, open-source Windows 10/11 PC &amp; Dev Optimizer by Neant TV. Hardware bottleneck radar, 0-100 score, presets, monitor Hz unlocker, standby RAM purger, startup manager, and 1-click rollback.</Description>
+    <Description>Free, open-source Windows 10/11 PC &amp; Dev Optimizer by Neant TV. Noob-friendly 1-click Home + full Advanced menus, EDID monitor Hz unlocker, Standby RAM purger, Startup Manager, Proof Card PNG &amp; 1-click rollback.</Description>
     <Copyright>Copyright (c) 2026 Neant Corp — MIT License</Copyright>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>

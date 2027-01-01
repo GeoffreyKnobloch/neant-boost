@@ -1,0 +1,34 @@
+{
+    "version": "3.0.0",
+    "description": "NEANT BOOST Express — Zero-menu 1-click Windows 10/11 PC optimizer by Neant TV. Double-click to auto-backup, smart-boost everything safe, flush Standby RAM, show score jump, and close automatically.",
+    "homepage": "https://neant.tv/boost",
+    "license": "MIT",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/GeoffreyKnobloch/neant-boost/releases/download/v3.0.0/NeantBoost-Express.exe",
+            "hash": "ac9aa9d89e7b60313aa72002f3074f7495deaa5090a5581993146afd5a861ac0"
+        }
+    },
+    "bin": [
+        [
+            "NeantBoost-Express.exe",
+            "neant-boost-express"
+        ]
+    ],
+    "shortcuts": [
+        [
+            "NeantBoost-Express.exe",
+            "NEANT BOOST Express"
+        ]
+    ],
+    "checkver": {
+        "github": "https://github.com/GeoffreyKnobloch/neant-boost"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/GeoffreyKnobloch/neant-boost/releases/download/v$version/NeantBoost-Express.exe"
+            }
+        }
+    }
+}

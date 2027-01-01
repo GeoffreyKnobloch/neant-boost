@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    NEANT BOOST v2.1.0 — Free, Open-Source Windows 10/11 PC & Dev Optimizer by Neant TV (https://neant.tv/boost)
+    NEANT BOOST v3.0.0 — Free, Open-Source Windows 10/11 PC & Dev Optimizer by Neant TV (https://neant.tv/boost)
 .DESCRIPTION
     100% free, auditable, zero-telemetry, reversible Windows optimizer for gamers, creators, and developers.
     Computes an honest 0-100 PC Score, detects monitor Hz locks with EDID friendly names, checks RAM XMP/channel
@@ -43,7 +43,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Continue'
-$NeantBoostVersion = "2.1.0"
+$NeantBoostVersion = "3.0.0"
 $BackupRoot = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "NeantBoost-Backups"
 
 # ============================================================================

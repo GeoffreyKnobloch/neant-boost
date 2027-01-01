@@ -1,48 +1,111 @@
 <Window x:Class="NeantBoost.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="NEANT BOOST v2.1 — Free PC &amp; Dev Optimizer by Neant TV"
-        Width="1040" Height="790" MinWidth="900" MinHeight="660"
+        Title="NEANT BOOST v3.0 — Free PC &amp; Dev Optimizer by Neant TV"
+        Width="1020" Height="710" MinWidth="900" MinHeight="630"
         WindowStartupLocation="CenterScreen"
         Background="#070709" Foreground="#F8FAFC"
         FontFamily="Segoe UI">
     <Window.Resources>
         <SolidColorBrush x:Key="ObsidianBg" Color="#070709"/>
-        <SolidColorBrush x:Key="CardBg" Color="#101014"/>
-        <SolidColorBrush x:Key="SurfaceBg" Color="#16161C"/>
-        <SolidColorBrush x:Key="BorderSubtle" Color="#24242E"/>
+        <SolidColorBrush x:Key="RailBg" Color="#0A0A0F"/>
+        <SolidColorBrush x:Key="CardBg" Color="#101016"/>
+        <SolidColorBrush x:Key="BorderSubtle" Color="#20202B"/>
         <SolidColorBrush x:Key="GoldBrush" Color="#FFD700"/>
         <SolidColorBrush x:Key="AmberBrush" Color="#F59E0B"/>
         <SolidColorBrush x:Key="EmeraldBrush" Color="#34D399"/>
         <SolidColorBrush x:Key="MutedText" Color="#9CA3AF"/>
 
+        <!-- Bespoke Obsidian & Gold CheckBox -->
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#CBD5E1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="Box" Width="16" Height="16" CornerRadius="4" Background="#13131C" BorderBrush="#38384C" BorderThickness="1.3" VerticalAlignment="Center">
+                                <Path x:Name="CheckMark" Data="M3,8 L6.2,11.2 L12.5,4.2" Stroke="#070709" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed"/>
+                            </Border>
+                            <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="#FFD700"/>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="#FFD700"/>
+                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="#FFD700"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Box" Property="Opacity" Value="0.35"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Slim Native Dark ScrollBar -->
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="8"/>
+            <Setter Property="MinWidth" Value="8"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent" Margin="2,0,0,0">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border x:Name="ThumbBd" Background="#2B2B3A" CornerRadius="4" Margin="1,2"/>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ThumbBd" Property="Background" Value="#B48A18"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="GoldPrimaryBtn" TargetType="Button">
             <Setter Property="Background">
                 <Setter.Value>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#FFD700" Offset="0"/>
+                        <GradientStop Color="#FFE36E" Offset="0"/>
+                        <GradientStop Color="#FFD700" Offset="0.45"/>
                         <GradientStop Color="#F59E0B" Offset="1"/>
                     </LinearGradientBrush>
                 </Setter.Value>
             </Setter>
             <Setter Property="Foreground" Value="#070709"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Padding" Value="18,9"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="Padding" Value="20,10"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.91"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.92"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.4"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.42"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -51,12 +114,12 @@
         </Style>
 
         <Style x:Key="GhostBtn" TargetType="Button">
-            <Setter Property="Background" Value="#121218"/>
+            <Setter Property="Background" Value="#121219"/>
             <Setter Property="Foreground" Value="#F8FAFC"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="BorderBrush" Value="#2A2A36"/>
+            <Setter Property="Padding" Value="13,8"/>
+            <Setter Property="BorderBrush" Value="#272734"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -68,9 +131,124 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="#FFD700"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#17161F"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.4"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.38"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="LinkBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#9CA3AF"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="4,2"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#FFD700"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="NavItem" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#A1A8B8"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="12,10"/>
+            <Setter Property="Margin" Value="0,0,0,3"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9" BorderThickness="1" BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <Border x:Name="AccentBar" Width="3" Height="16" CornerRadius="2" Background="#FFD700" HorizontalAlignment="Left" Margin="-12,0,0,0" Visibility="Collapsed"/>
+                                <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#181509"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#3D310D"/>
+                                <Setter TargetName="AccentBar" Property="Visibility" Value="Visible"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#13131B"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GoalCard" TargetType="RadioButton">
+            <Setter Property="Background" Value="#101016"/>
+            <Setter Property="BorderBrush" Value="#22222E"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1.4" CornerRadius="12" Padding="15,13">
+                            <Grid>
+                                <ContentPresenter/>
+                                <Border x:Name="CheckDot" Width="18" Height="18" CornerRadius="9" Background="#FFD700" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
+                                    <Path Data="M4,9 L7.5,12.5 L14,5.5" Stroke="#070709" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#181408"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FFD700"/>
+                                <Setter TargetName="CheckDot" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#B48A18"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SubTabBtn" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#9CA3AF"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FFD700"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -79,13 +257,13 @@
         </Style>
 
         <Style x:Key="PresetBtn" TargetType="RadioButton">
-            <Setter Property="Background" Value="#101015"/>
+            <Setter Property="Background" Value="#101016"/>
             <Setter Property="Foreground" Value="#CBD5E1"/>
-            <Setter Property="BorderBrush" Value="#24242F"/>
+            <Setter Property="BorderBrush" Value="#252532"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Padding" Value="13,7"/>
-            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Padding" Value="11,6"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -107,218 +285,404 @@
                 </Setter.Value>
             </Setter>
         </Style>
-
-        <Style x:Key="TabBtn" TargetType="RadioButton">
-            <Setter Property="Foreground" Value="#9CA3AF"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Padding" Value="15,9"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FFD700"/>
-                                <Setter Property="Foreground" Value="#FFFFFF"/>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="#FFFFFF"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
     </Window.Resources>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="132"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+    <Grid x:Name="MainRootGrid" Background="#070709">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="216"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
 
-        <!-- HEADER -->
-        <Border Grid.Row="0" Background="#000000" BorderBrush="#22222C" BorderThickness="0,0,0,1" Padding="20,13">
+        <!-- LEFT NAVIGATION RAIL -->
+        <Border Grid.Column="0" Background="#0A0A0F" BorderBrush="#1C1C26" BorderThickness="0,0,1,0">
             <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Canvas Width="36" Height="36" Margin="0,0,12,0">
-                        <Ellipse Width="36" Height="36" Stroke="#FFD700" StrokeThickness="1.8" Fill="#070709"/>
-                        <Line X1="13" Y1="3" X2="13" Y2="33" Stroke="#FFFFFF" StrokeThickness="3.2"/>
-                        <Line X1="3" Y1="23.5" X2="33" Y2="23.5" Stroke="#FFFFFF" StrokeThickness="2"/>
-                    </Canvas>
-                    <StackPanel VerticalAlignment="Center">
+                <!-- Brand Lockup -->
+                <Border Grid.Row="0" Padding="18,18,16,16" BorderBrush="#171720" BorderThickness="0,0,0,1">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Canvas Width="36" Height="36" Margin="0,0,11,0">
+                            <Ellipse Width="36" Height="36" Stroke="#3A3010" StrokeThickness="1" Fill="Transparent"/>
+                            <Ellipse Width="28" Height="28" Canvas.Left="4" Canvas.Top="4" Stroke="#FFD700" StrokeThickness="1.8" Fill="#070709"/>
+                            <Line X1="14" Y1="5.5" X2="14" Y2="30.5" Stroke="#FFFFFF" StrokeThickness="2.8"/>
+                            <Line X1="5.5" Y1="22" X2="30.5" Y2="22" Stroke="#FFFFFF" StrokeThickness="1.8"/>
+                        </Canvas>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="NEANT" FontSize="17" FontWeight="Black" Foreground="#FFFFFF"/>
+                                <TextBlock Text=" BOOST" FontSize="17" FontWeight="Black" Foreground="#FFD700"/>
+                            </StackPanel>
+                            <TextBlock Text="v3.0 · by Neant TV" FontSize="10.8" Foreground="#8B93A4" Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Navigation Items -->
+                <StackPanel Grid.Row="1" Margin="12,14,12,0">
+                    <RadioButton x:Name="NavHome" GroupName="MainNav" IsChecked="True" Style="{StaticResource NavItem}" Checked="Nav_Checked">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="NEANT" FontSize="20.5" FontWeight="Black" Foreground="#FFFFFF"/>
-                            <TextBlock Text=" BOOST" FontSize="20.5" FontWeight="Black" Foreground="#FFD700"/>
-                            <TextBlock Text="  v2.1" FontSize="12" FontWeight="Bold" Foreground="#9CA3AF" VerticalAlignment="Bottom" Margin="2,0,0,3"/>
+                            <Path Data="M11,1 L3,11 L9.5,11 L8.5,19 L17,8.5 L10.5,8.5 Z" Fill="#FFD700" Width="16" Height="18" Stretch="Uniform" Margin="0,0,10,0"/>
+                            <TextBlock Text="Quick Boost" VerticalAlignment="Center"/>
                         </StackPanel>
-                        <TextBlock Text="by Neant TV · 100% Free · Open Source · Zero Telemetry · Reversible" FontSize="11.2" Foreground="#9CA3AF"/>
-                    </StackPanel>
-                </StackPanel>
+                    </RadioButton>
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="BtnRescan" Content="Re-Audit" Style="{StaticResource GhostBtn}" Click="BtnRescan_Click" Margin="0,0,7,0"/>
-                    <Button x:Name="BtnCopyReport" Content="Copy Proof" Style="{StaticResource GhostBtn}" Click="BtnCopyReport_Click" Margin="0,0,7,0"/>
-                    <Button x:Name="BtnSaveCard" Content="Proof Card PNG" Style="{StaticResource GhostBtn}" Click="BtnSaveCard_Click" Margin="0,0,7,0"/>
-                    <Button x:Name="BtnCheckUpdate" Content="Check Update" Style="{StaticResource GhostBtn}" Click="BtnCheckUpdate_Click" Margin="0,0,7,0"/>
-                    <Button x:Name="BtnOpenSite" Content="neant.tv/boost" Style="{StaticResource GhostBtn}" Click="BtnOpenSite_Click"/>
-                </StackPanel>
-            </Grid>
-        </Border>
+                    <TextBlock Text="ADVANCED" FontSize="10" FontWeight="Bold" Foreground="#646C7E" Margin="10,18,0,8"/>
 
-        <!-- HERO SCORE GAUGE + HARDWARE TELEMETRY STRIP -->
-        <Border Grid.Row="1" Background="#0E0E13" BorderBrush="#22222C" BorderThickness="0,0,0,1" Padding="20,12">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-
-                <!-- Circular Performance Score Gauge -->
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,22,0">
-                    <Grid Width="64" Height="64" Margin="0,0,12,0">
-                        <Ellipse Width="64" Height="64" Stroke="#232330" StrokeThickness="5.5" Fill="#09090D"/>
-                        <Path x:Name="ScoreArcPath" Stroke="#FFD700" StrokeThickness="5.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock x:Name="TxtScoreNum" Text="--" FontSize="19" FontWeight="Black" Foreground="#FFFFFF" HorizontalAlignment="Center"/>
-                            <TextBlock Text="/100" FontSize="9.5" FontWeight="Bold" Foreground="#9CA3AF" HorizontalAlignment="Center" Margin="0,-3,0,0"/>
+                    <RadioButton x:Name="NavTweaks" GroupName="MainNav" Style="{StaticResource NavItem}" Checked="Nav_Checked">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="M2,5 L18,5 M2,10 L18,10 M2,15 L18,15 M6,3 L6,7 M13,8 L13,12 M8,13 L8,17" Stroke="#A1A8B8" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="16" Height="16" Stretch="Uniform" Margin="0,0,10,0"/>
+                            <TextBlock x:Name="TxtNavTweaks" Text="Custom Tweaks" VerticalAlignment="Center"/>
                         </StackPanel>
-                    </Grid>
-                    <StackPanel VerticalAlignment="Center" Width="138">
-                        <TextBlock Text="BOOST SCORE" FontSize="10" FontWeight="Bold" Foreground="#F59E0B"/>
-                        <TextBlock x:Name="TxtScoreLabel" Text="Auditing PC..." FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="TxtScoreDelta" Text="Read-only scan" FontSize="11" Foreground="#34D399" Margin="0,1,0,0"/>
-                    </StackPanel>
+                    </RadioButton>
+
+                    <RadioButton x:Name="NavStartup" GroupName="MainNav" Style="{StaticResource NavItem}" Checked="Nav_Checked">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="M2,5 L18,5 L18,15 L2,15 Z M6,8 L6,12 M10,8 L10,12 M14,8 L14,12" Stroke="#A1A8B8" StrokeThickness="1.6" Width="16" Height="16" Stretch="Uniform" Margin="0,0,10,0"/>
+                            <TextBlock x:Name="TxtNavStartup" Text="Startup &amp; RAM" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
+
+                    <RadioButton x:Name="NavHardware" GroupName="MainNav" Style="{StaticResource NavItem}" Checked="Nav_Checked">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="M2,3 L18,3 L18,13 L2,13 Z M7,17 L13,17 M10,13 L10,17" Stroke="#A1A8B8" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="16" Height="16" Stretch="Uniform" Margin="0,0,10,0"/>
+                            <TextBlock Text="Hardware &amp; Proof" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
+
+                    <RadioButton x:Name="NavLog" GroupName="MainNav" Style="{StaticResource NavItem}" Checked="Nav_Checked">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="M3,5 L8,10 L3,15 M10,15 L17,15" Stroke="#A1A8B8" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="16" Height="16" Stretch="Uniform" Margin="0,0,10,0"/>
+                            <TextBlock Text="Activity Log" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
                 </StackPanel>
 
-                <!-- 4 Hardware Telemetry Readouts -->
-                <Grid Grid.Column="1" VerticalAlignment="Center">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                        <TextBlock Text="PROCESSOR" FontSize="10" FontWeight="Bold" Foreground="#F59E0B"/>
-                        <TextBlock x:Name="TxtCpu" Text="Scanning..." FontSize="12.2" FontWeight="SemiBold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="TxtCpuSub" Text="" FontSize="10.8" Foreground="#9CA3AF" TextTrimming="CharacterEllipsis"/>
+                <!-- Bottom Safety Net Anchor -->
+                <StackPanel Grid.Row="2" Margin="12,0,12,14">
+                    <Border Background="#101017" BorderBrush="#21212D" BorderThickness="1" CornerRadius="11" Padding="12,11" Margin="0,0,0,9">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <Path Data="M8,1 L15,4 L15,9 C15,13 11.8,16 8,17.5 C4.2,16 1,13 1,9 L1,4 Z" Stroke="#34D399" StrokeThickness="1.6" Width="14" Height="15" Stretch="Uniform" Margin="0,0,7,0"/>
+                                <TextBlock Text="Safety Net" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock x:Name="TxtBackupState" Text="Auto-backup before change" FontSize="10.8" Foreground="#8B93A4" TextTrimming="CharacterEllipsis" Margin="0,0,0,9"/>
+                            <Button x:Name="BtnRollback" Content="Undo Last Boost" Style="{StaticResource GhostBtn}" FontSize="11.5" Padding="10,6" Click="BtnRollback_Click"/>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button Content="Express .exe" Style="{StaticResource LinkBtn}" Click="BtnOpenExpress_Click" ToolTip="Zero-menu 1-click edition: auto-boost &amp; close"/>
+                        <TextBlock Text=" · " Foreground="#4B5563" VerticalAlignment="Center"/>
+                        <Button Content="neant.tv/boost" Style="{StaticResource LinkBtn}" Click="BtnOpenSite_Click"/>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Margin="0,0,12,0">
-                        <TextBlock Text="GPU &amp; MONITORS" FontSize="10" FontWeight="Bold" Foreground="#F59E0B"/>
-                        <TextBlock x:Name="TxtGpu" Text="Scanning..." FontSize="12.2" FontWeight="SemiBold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="TxtGpuSub" Text="" FontSize="10.8" Foreground="#9CA3AF" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" Margin="0,0,12,0">
-                        <TextBlock Text="MEMORY &amp; SPEED" FontSize="10" FontWeight="Bold" Foreground="#F59E0B"/>
-                        <TextBlock x:Name="TxtRam" Text="Scanning..." FontSize="12.2" FontWeight="SemiBold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="TxtRamSub" Text="" FontSize="10.8" Foreground="#9CA3AF" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="3">
-                        <TextBlock Text="SYSTEM SSD" FontSize="10" FontWeight="Bold" Foreground="#F59E0B"/>
-                        <TextBlock x:Name="TxtDisk" Text="Scanning..." FontSize="12.2" FontWeight="SemiBold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="TxtDiskSub" Text="" FontSize="10.8" Foreground="#9CA3AF" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                </Grid>
+                </StackPanel>
             </Grid>
         </Border>
 
-        <!-- MONITOR REFRESH RATE ALERT BANNER -->
-        <Border x:Name="DisplayAlertBanner" Grid.Row="2" Visibility="Collapsed" Background="#1D1607" BorderBrush="#FFD700" BorderThickness="0,0,0,1" Padding="20,9">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="Display refresh rate locked below native panel capability" FontSize="13" FontWeight="Bold" Foreground="#FFD700"/>
-                    <TextBlock x:Name="TxtDisplayAlertBody" Text="" FontSize="11.8" Foreground="#FEF3C7" Margin="0,2,0,0"/>
-                </StackPanel>
-                <Button x:Name="BtnQuickHz" Grid.Column="1" Content="Unlock Native Hz Now" Style="{StaticResource GoldPrimaryBtn}" Click="BtnQuickHz_Click"/>
-            </Grid>
-        </Border>
-
-        <!-- ONE-CLICK PRESET BAR -->
-        <Border Grid.Row="3" Background="#0A0A0E" BorderBrush="#1E1E28" BorderThickness="0,0,0,1" Padding="20,8">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="PROFILE:" FontSize="10.5" FontWeight="Bold" Foreground="#9CA3AF" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                    <RadioButton x:Name="PresetGamer" Content="Competitive Gamer" GroupName="Preset" Style="{StaticResource PresetBtn}" Click="Preset_Click"/>
-                    <RadioButton x:Name="PresetCreator" Content="Creator &amp; Streamer" GroupName="Preset" Style="{StaticResource PresetBtn}" Click="Preset_Click"/>
-                    <RadioButton x:Name="PresetDev" Content="Pro Developer" GroupName="Preset" Style="{StaticResource PresetBtn}" Click="Preset_Click"/>
-                    <RadioButton x:Name="PresetMinimal" Content="Safe Minimal" GroupName="Preset" Style="{StaticResource PresetBtn}" Click="Preset_Click"/>
-                </StackPanel>
-                <TextBlock x:Name="TxtSelectedSummary" Grid.Column="2" VerticalAlignment="Center" FontSize="11.8" Foreground="#FFD700" FontWeight="SemiBold"/>
-            </Grid>
-        </Border>
-
-        <!-- MAIN TAB AREA -->
-        <Grid Grid.Row="4" Margin="20,10,20,8">
+        <!-- MAIN WORKSPACE -->
+        <Grid Grid.Column="1">
+            <Grid.Background>
+                <RadialGradientBrush GradientOrigin="0.85,0.02" Center="0.85,0.02" RadiusX="0.7" RadiusY="0.55">
+                    <GradientStop Color="#1A1508" Offset="0"/>
+                    <GradientStop Color="#070709" Offset="1"/>
+                </RadialGradientBrush>
+            </Grid.Background>
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="56"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Grid Grid.Row="0" Margin="0,0,0,10">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal">
-                    <RadioButton x:Name="TabCore" Content="Core Boost" GroupName="MainTabs" IsChecked="True" Style="{StaticResource TabBtn}" Checked="Tab_Checked"/>
-                    <RadioButton x:Name="TabDev" Content="Developer Pack" GroupName="MainTabs" Style="{StaticResource TabBtn}" Checked="Tab_Checked" Margin="4,0,0,0"/>
-                    <RadioButton x:Name="TabStartupRam" Content="Startup &amp; RAM" GroupName="MainTabs" Style="{StaticResource TabBtn}" Checked="Tab_Checked" Margin="4,0,0,0"/>
-                    <RadioButton x:Name="TabDiagnostics" Content="Diagnostics &amp; Proof" GroupName="MainTabs" Style="{StaticResource TabBtn}" Checked="Tab_Checked" Margin="4,0,0,0"/>
+            <!-- Top Contextual Header -->
+            <Border Grid.Row="0" BorderBrush="#181822" BorderThickness="0,0,0,1" Padding="24,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="TxtPageTitle" Text="Quick Boost" FontSize="17" FontWeight="Bold" Foreground="#FFFFFF"/>
+                        <TextBlock x:Name="TxtPageSubtitle" Text="Safe 1-click speedups for your PC · 100% free &amp; reversible" FontSize="11.3" Foreground="#8B93A4"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="BtnRescan" Content="Re-Scan" Style="{StaticResource GhostBtn}" Click="BtnRescan_Click" Margin="0,0,8,0"/>
+                        <Button x:Name="BtnSaveCardTop" Content="Proof Card PNG" Style="{StaticResource GhostBtn}" Click="BtnSaveCard_Click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ============================================================ -->
+            <!-- VIEW 1: QUICK BOOST (DEFAULT NOOB-FRIENDLY HOME)             -->
+            <!-- ============================================================ -->
+            <Grid x:Name="ViewHome" Grid.Row="1" Margin="24,18,24,18">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Urgent Monitor Hz Banner (only when a display is stuck below native Hz) -->
+                <Border x:Name="DisplayAlertBanner" Grid.Row="0" Visibility="Collapsed" Background="#1D1607" BorderBrush="#FFD700" BorderThickness="1" CornerRadius="11" Padding="16,11" Margin="0,0,0,14">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+                            <TextBlock Text="Your monitor is running slower than it can" FontSize="13.2" FontWeight="Bold" Foreground="#FFD700"/>
+                            <TextBlock x:Name="TxtDisplayAlertBody" Text="" FontSize="11.6" Foreground="#FEF3C7" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <Button x:Name="BtnQuickHz" Grid.Column="1" Content="Unlock Native Hz" Style="{StaticResource GoldPrimaryBtn}" Padding="16,8" Click="BtnQuickHz_Click"/>
+                    </Grid>
+                </Border>
+
+                <!-- Hero Score & Plain-English Health Summary -->
+                <Border Grid.Row="1" Background="#101016" BorderBrush="#2A2413" BorderThickness="1" CornerRadius="14" Padding="24,20" Margin="0,0,0,14">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Big Luminous Circular Boost Score -->
+                        <Grid Width="136" Height="136" Margin="0,0,26,0" VerticalAlignment="Center">
+                            <Ellipse Width="128" Height="128" Stroke="#1D1D28" StrokeThickness="8.5" Fill="#0A0A0F" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Path x:Name="ScoreArcPath" Stroke="#FFD700" StrokeThickness="8.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock x:Name="TxtScoreNum" Text="--" FontSize="38" FontWeight="Black" Foreground="#FFFFFF" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="TxtScoreStatus" Text="SCANNING" FontSize="10.2" FontWeight="Bold" Foreground="#FFD700" HorizontalAlignment="Center" Margin="0,-2,0,0"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Plain-English Headline + Live Highlights -->
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="TxtHomeHeadline" Text="Checking your PC..." FontSize="19.5" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                            <StackPanel x:Name="HomeHighlightsHost"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Choose Your Goal (3 Simple Plain-English Cards) -->
+                <StackPanel Grid.Row="2" Margin="0,0,0,14">
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="CHOOSE YOUR MODE" FontSize="10.5" FontWeight="Bold" Foreground="#8B93A4" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Content="Customize individual tweaks ->" Style="{StaticResource LinkBtn}" Click="BtnGotoTweaks_Click"/>
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <RadioButton x:Name="GoalGaming" Grid.Column="0" GroupName="HomeGoal" Style="{StaticResource GoalCard}" Click="Goal_Click">
+                            <StackPanel>
+                                <Path Data="M11,1 L3,11 L9.5,11 L8.5,19 L17,8.5 L10.5,8.5 Z" Fill="#FFD700" Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Left" Margin="0,0,0,8"/>
+                                <TextBlock Text="Gaming" FontSize="14.5" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                <TextBlock Text="Native monitor Hz, smooth FPS, raw mouse &amp; lower game ping." FontSize="11.5" Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton x:Name="GoalBalanced" Grid.Column="2" GroupName="HomeGoal" Style="{StaticResource GoalCard}" Click="Goal_Click">
+                            <StackPanel>
+                                <Path Data="M9,1 L16,4 L16,9.5 C16,14 12.6,17 9,18.5 C5.4,17 2,14 2,9.5 L2,4 Z M6,9.5 L8.5,12 L12.5,7.5" Stroke="#34D399" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Left" Margin="0,0,0,8"/>
+                                <TextBlock Text="Balanced &amp; Safe" FontSize="14.5" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                <TextBlock Text="Faster Windows &amp; cleaner disk with zero mouse or risky changes." FontSize="11.5" Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton x:Name="GoalThird" Grid.Column="4" GroupName="HomeGoal" Style="{StaticResource GoalCard}" Click="Goal_Click">
+                            <StackPanel>
+                                <Path Data="M6,5 L1,10 L6,15 M14,5 L19,10 L14,15 M11.5,3 L8.5,17" Stroke="#FFD700" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Left" Margin="0,0,0,8"/>
+                                <TextBlock x:Name="TxtGoalThirdTitle" Text="Work &amp; Dev" FontSize="14.5" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                <TextBlock x:Name="TxtGoalThirdDesc" Text="Core stability plus faster Visual Studio, VS Code, Git &amp; WSL2." FontSize="11.5" Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </RadioButton>
+                    </Grid>
                 </StackPanel>
-                <TextBlock x:Name="TxtActionableCount" Grid.Column="2" VerticalAlignment="Center" FontSize="12" Foreground="#9CA3AF"/>
+
+                <!-- Big 1-Click Action Stage + Live Progress / Celebration -->
+                <StackPanel Grid.Row="3" VerticalAlignment="Top">
+                    <Border Background="#101016" BorderBrush="#242432" BorderThickness="1" CornerRadius="14" Padding="20,18">
+                        <Grid>
+                            <!-- Idle / Ready State -->
+                            <Grid x:Name="HomeActionReady">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,18,0">
+                                    <TextBlock x:Name="TxtHomeActionTitle" Text="Ready to optimize your PC safely" FontSize="14.5" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                    <TextBlock x:Name="TxtHomeActionSub" Text="Automatic backup &amp; Windows Defender / Updates / Printers stay untouched." FontSize="11.6" Foreground="#9CA3AF" Margin="0,3,0,8" TextWrapping="Wrap"/>
+                                    <CheckBox x:Name="ChkRestorePoint" Content="Create Windows System Restore Point (recommended)" IsChecked="True" Foreground="#CBD5E1" FontSize="11.5"/>
+                                </StackPanel>
+                                <Button x:Name="BtnHomeBoost" Grid.Column="1" Content="BOOST MY PC" Style="{StaticResource GoldPrimaryBtn}" MinWidth="204" Height="46" FontSize="14.5" Click="BtnHomeBoost_Click"/>
+                            </Grid>
+
+                            <!-- Running Progress State -->
+                            <StackPanel x:Name="HomeActionProgress" Visibility="Collapsed">
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="TxtHomeProgressStage" Text="Optimizing your PC..." FontSize="14" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                    <TextBlock x:Name="TxtHomeProgressPct" Grid.Column="1" Text="15%" FontSize="13" FontWeight="Bold" Foreground="#FFD700"/>
+                                </Grid>
+                                <ProgressBar x:Name="HomeProgressBar" Height="8" Minimum="0" Maximum="100" Value="15" Background="#1E1E2A" Foreground="#FFD700" BorderThickness="0"/>
+                                <TextBlock Text="Creating safety backups and applying verified Windows optimizations..." FontSize="11.3" Foreground="#8B93A4" Margin="0,7,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Post-Boost Success Banner -->
+                    <Border x:Name="HomeSuccessBanner" Visibility="Collapsed" Background="#0D1B16" BorderBrush="#1F5E48" BorderThickness="1" CornerRadius="12" Padding="16,12" Margin="0,12,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="TxtHomeSuccessTitle" Text="PC Boosted!" FontSize="13.5" FontWeight="Bold" Foreground="#34D399"/>
+                                <TextBlock x:Name="TxtHomeSuccessSub" Text="Want a zero-menu 1-click desktop shortcut next time? Try NEANT BOOST Express." FontSize="11.4" Foreground="#CBD5E1" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="Save Proof PNG" Style="{StaticResource GoldPrimaryBtn}" Padding="13,7" FontSize="12" Click="BtnSaveCard_Click" Margin="0,0,8,0"/>
+                                <Button Content="Get Express .exe" Style="{StaticResource GhostBtn}" Padding="12,7" FontSize="12" Click="BtnOpenExpress_Click"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Express Companion Callout (shown cleanly before boost completes) -->
+                    <Border x:Name="HomeExpressTip" Background="#0D0D13" BorderBrush="#1E1E2B" BorderThickness="1" CornerRadius="12" Padding="16,12" Margin="0,12,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Width="32" Height="32" CornerRadius="8" Background="#191509" BorderBrush="#3B300E" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Center">
+                                <Path Data="M11,1 L3,11 L9.5,11 L8.5,19 L17,8.5 L10.5,8.5 Z" Fill="#FFD700" Width="15" Height="15" Stretch="Uniform"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="Prefer zero menus before gaming? Try NEANT BOOST Express" FontSize="12.5" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                                <TextBlock Text="Double-click to auto-backup, apply this exact safe engine, flush Standby RAM, and close automatically." FontSize="11.2" Foreground="#8B93A4" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <Button Grid.Column="2" Content="Get Express .exe" Style="{StaticResource GhostBtn}" Padding="12,7" FontSize="11.5" VerticalAlignment="Center" Click="BtnOpenExpress_Click"/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
+                <!-- Clean Bottom Rig Strip (click to open Hardware & Proof) -->
+                <Border Grid.Row="4" Background="#0B0B10" BorderBrush="#1B1B24" BorderThickness="1" CornerRadius="10" Padding="14,9" Cursor="Hand" MouseLeftButtonUp="RigStrip_Click">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="TxtRigStrip" Text="Scanning hardware..." FontSize="11.4" Foreground="#9CA3AF" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="Hardware Radar ->" FontSize="11.2" FontWeight="SemiBold" Foreground="#FFD700" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
             </Grid>
 
-            <!-- PANEL 1 & 2: FINDINGS CHECKLIST -->
-            <ScrollViewer x:Name="PanelFindings" Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                <StackPanel x:Name="FindingsHost"/>
-            </ScrollViewer>
+            <!-- ============================================================ -->
+            <!-- VIEW 2: ADVANCED — CUSTOM TWEAKS                             -->
+            <!-- ============================================================ -->
+            <Grid x:Name="ViewTweaks" Grid.Row="1" Visibility="Collapsed" Margin="24,14,24,16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-            <!-- PANEL 3: STARTUP APPS & STANDBY RAM RELIEF -->
-            <Grid x:Name="PanelStartupRam" Grid.Row="1" Visibility="Collapsed">
+                <!-- Profiles Strip -->
+                <Border Grid.Row="0" Background="#0D0D13" BorderBrush="#1E1E2A" BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,0,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="PRESET:" FontSize="10.2" FontWeight="Bold" Foreground="#8B93A4" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                            <RadioButton x:Name="PresetGamer" Content="Competitive Gamer" GroupName="AdvPreset" Style="{StaticResource PresetBtn}" Click="Preset_Click"/>
+                            <RadioButton x:Name="PresetCreator" Content="Creator &amp; Streamer" GroupName="AdvPreset" Style="{StaticResource PresetBtn}" Click="Preset_Click"/>
+                            <RadioButton x:Name="PresetDev" Content="Pro Developer" GroupName="AdvPreset" Style="{StaticResource PresetBtn}" Click="Preset_Click"/>
+                            <RadioButton x:Name="PresetMinimal" Content="Safe Minimal" GroupName="AdvPreset" Style="{StaticResource PresetBtn}" Click="Preset_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TxtSelectedSummary" Grid.Column="2" VerticalAlignment="Center" FontSize="11.5" FontWeight="SemiBold" Foreground="#FFD700"/>
+                    </Grid>
+                </Border>
+
+                <!-- Sub Tabs: Core vs Developer Pack -->
+                <Grid Grid.Row="1" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="SubTabCore" Content="Core System" GroupName="TweakSub" IsChecked="True" Style="{StaticResource SubTabBtn}" Checked="SubTab_Checked"/>
+                        <RadioButton x:Name="SubTabDev" Content="Developer Pack" GroupName="TweakSub" Style="{StaticResource SubTabBtn}" Checked="SubTab_Checked" Margin="6,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock x:Name="TxtActionableCount" Grid.Column="2" VerticalAlignment="Center" FontSize="11.5" Foreground="#9CA3AF"/>
+                </Grid>
+
+                <!-- Checklist Cards -->
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="FindingsHost"/>
+                </ScrollViewer>
+
+                <!-- Footer Bar -->
+                <Border Grid.Row="3" Background="#0D0D13" BorderBrush="#1F1F2B" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,10,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Click Inspect on any card to see exact Registry &amp; Win32 calls before applying." FontSize="11.4" Foreground="#8B93A4" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button x:Name="BtnDryRun" Content="Dry-Run Preview" Style="{StaticResource GhostBtn}" Click="BtnDryRun_Click" Margin="0,0,9,0"/>
+                            <Button x:Name="BtnApply" Content="Apply Selected Boosts" Style="{StaticResource GoldPrimaryBtn}" Click="BtnApply_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- ============================================================ -->
+            <!-- VIEW 3: ADVANCED — STARTUP & RAM                             -->
+            <!-- ============================================================ -->
+            <Grid x:Name="ViewStartup" Grid.Row="1" Visibility="Collapsed" Margin="24,14,24,16">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- Live RAM Composition & Standby Purge -->
-                <Border Grid.Row="0" Background="#101015" BorderBrush="#262633" BorderThickness="1" CornerRadius="10" Padding="15,12" Margin="0,0,0,10">
+                <Border Grid.Row="0" Background="#101016" BorderBrush="#252533" BorderThickness="1" CornerRadius="12" Padding="16,14" Margin="0,0,0,12">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Margin="0,0,16,0">
-                            <TextBlock x:Name="TxtRamLiveHeader" Text="Live RAM Composition" FontSize="13.5" FontWeight="Bold" Foreground="#FFFFFF"/>
-                            <TextBlock x:Name="TxtRamLiveDetail" Text="Scanning memory lists..." FontSize="11.8" Foreground="#9CA3AF" Margin="0,2,0,8"/>
+                            <TextBlock x:Name="TxtRamLiveHeader" Text="Live RAM Composition" FontSize="13.2" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="TxtRamLiveDetail" Text="Scanning memory lists..." FontSize="11.5" Foreground="#9CA3AF" Margin="0,3,0,10" TextWrapping="Wrap"/>
                             <Grid Height="10" ClipToBounds="True">
-                                <Border Background="#1D1D26" CornerRadius="5"/>
+                                <Border Background="#1D1D27" CornerRadius="5"/>
                                 <Grid x:Name="RamBarGrid">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition x:Name="ColRamInUse" Width="50*"/>
@@ -330,11 +694,11 @@
                                     <Border Grid.Column="2" Background="#34D399" CornerRadius="0,5,5,0"/>
                                 </Grid>
                             </Grid>
-                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
                                 <Ellipse Width="8" Height="8" Fill="#FFD700" Margin="0,0,5,0"/>
-                                <TextBlock x:Name="TxtLegInUse" Text="In Use" FontSize="11" Foreground="#CBD5E1" Margin="0,0,14,0"/>
+                                <TextBlock x:Name="TxtLegInUse" Text="In Use" FontSize="11" Foreground="#CBD5E1" Margin="0,0,16,0"/>
                                 <Ellipse Width="8" Height="8" Fill="#F59E0B" Margin="0,0,5,0"/>
-                                <TextBlock x:Name="TxtLegStandby" Text="Standby Cache" FontSize="11" Foreground="#CBD5E1" Margin="0,0,14,0"/>
+                                <TextBlock x:Name="TxtLegStandby" Text="Standby Cache" FontSize="11" Foreground="#CBD5E1" Margin="0,0,16,0"/>
                                 <Ellipse Width="8" Height="8" Fill="#34D399" Margin="0,0,5,0"/>
                                 <TextBlock x:Name="TxtLegFree" Text="Free" FontSize="11" Foreground="#CBD5E1"/>
                             </StackPanel>
@@ -343,46 +707,45 @@
                     </Grid>
                 </Border>
 
-                <TextBlock Grid.Row="1" Text="STARTUP APPS MANAGER (Synced with Windows Task Manager — protected security/driver entries are shielded)" FontSize="10.8" FontWeight="Bold" Foreground="#9CA3AF" Margin="2,0,0,6"/>
+                <TextBlock Grid.Row="1" Text="STARTUP APPS (Synced with Windows Task Manager · Security &amp; driver entries are shielded)" FontSize="10.4" FontWeight="Bold" Foreground="#8B93A4" Margin="2,0,0,7"/>
 
                 <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
                     <StackPanel x:Name="StartupHost"/>
                 </ScrollViewer>
             </Grid>
 
-            <!-- PANEL 4: DIAGNOSTICS, HARDWARE RADAR, BEFORE/AFTER PROOF & DNS BENCHMARK -->
-            <ScrollViewer x:Name="PanelDiagnostics" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <!-- ============================================================ -->
+            <!-- VIEW 4: ADVANCED — HARDWARE RADAR, PROOF & DNS BENCHMARK     -->
+            <!-- ============================================================ -->
+            <ScrollViewer x:Name="ViewHardware" Grid.Row="1" Visibility="Collapsed" Margin="24,14,24,16" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                    <!-- Before -> After Proof Card -->
-                    <Border Background="#101015" BorderBrush="#3B3112" BorderThickness="1" CornerRadius="10" Padding="15,12" Margin="0,0,0,10">
+                    <Border Background="#101016" BorderBrush="#3A3012" BorderThickness="1" CornerRadius="12" Padding="16,14" Margin="0,0,0,12">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="BEFORE -> AFTER PERFORMANCE PROOF" FontSize="10.5" FontWeight="Bold" Foreground="#FFD700"/>
-                                <TextBlock x:Name="TxtProofSummary" Text="Run Apply to measure exact before/after delta." FontSize="13" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,4,0,2" TextWrapping="Wrap"/>
-                                <TextBlock x:Name="TxtProofMetrics" Text="" FontSize="11.5" Foreground="#9CA3AF" TextWrapping="Wrap"/>
+                            <StackPanel Margin="0,0,14,0">
+                                <TextBlock Text="BEFORE -> AFTER PROOF &amp; EXPORTS" FontSize="10.5" FontWeight="Bold" Foreground="#FFD700"/>
+                                <TextBlock x:Name="TxtProofSummary" Text="Run Boost to capture your exact before/after jump." FontSize="13.5" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,4,0,3" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="TxtProofMetrics" Text="" FontSize="11.4" Foreground="#9CA3AF" TextWrapping="Wrap"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Content="Save Proof PNG" Style="{StaticResource GoldPrimaryBtn}" Click="BtnSaveCard_Click" Margin="0,0,8,0"/>
-                                <Button Content="Export JSON" Style="{StaticResource GhostBtn}" Click="BtnExportJson_Click" Margin="0,0,8,0"/>
-                                <Button Content="Open Backups" Style="{StaticResource GhostBtn}" Click="BtnOpenBackups_Click"/>
+                                <Button Content="Save Proof PNG" Style="{StaticResource GoldPrimaryBtn}" Padding="14,8" Click="BtnSaveCard_Click" Margin="0,0,7,0"/>
+                                <Button Content="Copy Markdown" Style="{StaticResource GhostBtn}" Click="BtnCopyReport_Click" Margin="0,0,7,0"/>
+                                <Button Content="Export JSON" Style="{StaticResource GhostBtn}" Click="BtnExportJson_Click"/>
                             </StackPanel>
                         </Grid>
                     </Border>
 
-                    <!-- Hardware Bottleneck Radar -->
-                    <Border Background="#101015" BorderBrush="#262633" BorderThickness="1" CornerRadius="10" Padding="15,12" Margin="0,0,0,10">
+                    <Border Background="#101016" BorderBrush="#242432" BorderThickness="1" CornerRadius="12" Padding="16,14" Margin="0,0,0,12">
                         <StackPanel>
-                            <TextBlock Text="HARDWARE &amp; DISPLAY BOTTLENECK RADAR" FontSize="10.5" FontWeight="Bold" Foreground="#F59E0B" Margin="0,0,0,6"/>
+                            <TextBlock Text="HARDWARE &amp; DISPLAY BOTTLENECK RADAR" FontSize="10.5" FontWeight="Bold" Foreground="#F59E0B" Margin="0,0,0,8"/>
                             <StackPanel x:Name="RadarHost"/>
                         </StackPanel>
                     </Border>
 
-                    <!-- On-Demand DNS Ping Benchmark (Zero network calls unless clicked!) -->
-                    <Border Background="#101015" BorderBrush="#262633" BorderThickness="1" CornerRadius="10" Padding="15,12">
+                    <Border Background="#101016" BorderBrush="#242432" BorderThickness="1" CornerRadius="12" Padding="16,14">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -393,9 +756,9 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <StackPanel>
+                                <StackPanel Margin="0,0,14,0">
                                     <TextBlock Text="ON-DEMAND DNS LATENCY BENCHMARK" FontSize="10.5" FontWeight="Bold" Foreground="#F59E0B"/>
-                                    <TextBlock Text="Zero network activity on startup — click to measure live RTT to Cloudflare, Google, Quad9 &amp; OpenDNS." FontSize="11.5" Foreground="#9CA3AF" Margin="0,2,0,0"/>
+                                    <TextBlock Text="Zero network calls at startup — click to measure live ping to Cloudflare, Google, Quad9 &amp; OpenDNS." FontSize="11.5" Foreground="#9CA3AF" Margin="0,3,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <Button x:Name="BtnDnsBench" Grid.Column="1" Content="Run DNS Ping Test" Style="{StaticResource GhostBtn}" Click="BtnDnsBench_Click"/>
                             </Grid>
@@ -404,40 +767,41 @@
                     </Border>
                 </StackPanel>
             </ScrollViewer>
-        </Grid>
 
-        <!-- TRANSPARENT EXECUTION LOG -->
-        <Border Grid.Row="5" Margin="20,0,20,8" Background="#0A0A0E" BorderBrush="#22222C" BorderThickness="1" CornerRadius="8" Padding="10,7">
-            <Grid>
+            <!-- ============================================================ -->
+            <!-- VIEW 5: ADVANCED — TRANSPARENT ACTIVITY LOG & UTILITIES      -->
+            <!-- ============================================================ -->
+            <Grid x:Name="ViewLog" Grid.Row="1" Visibility="Collapsed" Margin="24,14,24,16">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <TextBlock Text="TRANSPARENT AUDIT &amp; ACTION LOG" FontSize="10" FontWeight="Bold" Foreground="#9CA3AF" Margin="0,0,0,3"/>
-                <TextBox x:Name="TxtLog" Grid.Row="1" Background="Transparent" BorderThickness="0" Foreground="#CBD5E1"
-                         FontFamily="Consolas" FontSize="11.2" IsReadOnly="True" TextWrapping="Wrap"
-                         VerticalScrollBarVisibility="Auto"/>
-            </Grid>
-        </Border>
 
-        <!-- FOOTER ACTIONS -->
-        <Border Grid.Row="6" Background="#0B0B10" BorderBrush="#22222C" BorderThickness="0,1,0,0" Padding="20,11">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="BtnRollback" Content="Restore Last Backup" Style="{StaticResource GhostBtn}" Click="BtnRollback_Click" Margin="0,0,10,0"/>
-                    <CheckBox x:Name="ChkRestorePoint" Content="System Restore Point" IsChecked="True" Foreground="#CBD5E1" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="Creates a Windows System Restore Point alongside NEANT BOOST's snapshot backup."/>
-                    <TextBlock x:Name="TxtBackupState" VerticalAlignment="Center" FontSize="11.2" Foreground="#9CA3AF"/>
-                </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="BtnDryRun" Content="Dry-Run Preview" Style="{StaticResource GhostBtn}" Click="BtnDryRun_Click" Margin="0,0,9,0"/>
-                    <Button x:Name="BtnApply" Content="Apply Selected Boosts" Style="{StaticResource GoldPrimaryBtn}" Click="BtnApply_Click"/>
-                </StackPanel>
+                <Border Grid.Row="0" Background="#0A0A0F" BorderBrush="#20202C" BorderThickness="1" CornerRadius="12" Padding="14,12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Grid Margin="0,0,0,8">
+                            <TextBlock Text="TRANSPARENT AUDIT, DRY-RUN &amp; ACTION LOG" FontSize="10.5" FontWeight="Bold" Foreground="#8B93A4" VerticalAlignment="Center"/>
+                            <Button Content="Copy Log" HorizontalAlignment="Right" Style="{StaticResource GhostBtn}" Padding="10,5" FontSize="11" Click="BtnCopyLog_Click"/>
+                        </Grid>
+                        <TextBox x:Name="TxtLog" Grid.Row="1" Background="Transparent" BorderThickness="0" Foreground="#CBD5E1"
+                                 FontFamily="Consolas" FontSize="11.5" IsReadOnly="True" TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"/>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="1" Background="#101016" BorderBrush="#20202C" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,12,0,0">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="BtnCheckUpdate" Content="Check GitHub Updates" Style="{StaticResource GhostBtn}" Click="BtnCheckUpdate_Click" Margin="0,0,8,0"/>
+                        <Button Content="Open Backups Folder" Style="{StaticResource GhostBtn}" Click="BtnOpenBackups_Click" Margin="0,0,8,0"/>
+                        <Button Content="View Source on GitHub" Style="{StaticResource GhostBtn}" Click="BtnOpenGitHub_Click" Margin="0,0,8,0"/>
+                        <Button Content="Get Express .exe (1-Click)" Style="{StaticResource GhostBtn}" Click="BtnOpenExpress_Click"/>
+                    </StackPanel>
+                </Border>
             </Grid>
-        </Border>
+        </Grid>
     </Grid>
 </Window>

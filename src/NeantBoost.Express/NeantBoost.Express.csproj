@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>NeantBoost-Express</AssemblyName>
+    <RootNamespace>NeantBoost.Express</RootNamespace>
+    <ApplicationManifest>..\NeantBoost\app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\NeantBoost\neant-boost.ico</ApplicationIcon>
+    <StartupObject>NeantBoost.Express.ExpressProgram</StartupObject>
+    <Version>3.0.0</Version>
+    <AssemblyVersion>3.0.0.0</AssemblyVersion>
+    <FileVersion>3.0.0.0</FileVersion>
+    <Product>NEANT BOOST Express</Product>
+    <Company>Neant Corp (neant.tv)</Company>
+    <Description>Zero-menu 1-click Windows 10/11 PC optimizer by Neant TV. Auto-backup, smart-boost, flush Standby RAM, show score jump, and close automatically.</Description>
+    <Copyright>Copyright (c) 2026 Neant Corp — MIT License</Copyright>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Management" />
+    <Reference Include="System.ServiceProcess" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\NeantBoost\Win32Native.cs" Link="Shared\Win32Native.cs" />
+    <Compile Include="..\NeantBoost\SimpleJson.cs" Link="Shared\SimpleJson.cs" />
+    <Compile Include="..\NeantBoost\SystemAuditor.cs" Link="Shared\SystemAuditor.cs" />
+    <Compile Include="..\NeantBoost\OptimizationEngine.cs" Link="Shared\OptimizationEngine.cs" />
+  </ItemGroup>
+</Project>

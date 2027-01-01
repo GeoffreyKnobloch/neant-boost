@@ -43,6 +43,12 @@ namespace NeantBoost
         public bool Reachable { get; set; }
     }
 
+    public sealed class HomeHighlight
+    {
+        public string Status { get; set; } // "action", "good", "tip"
+        public string Text { get; set; }
+    }
+
     public sealed class SystemAuditReport
     {
         public string Version { get; set; } = Win32Native.Version;
@@ -1065,6 +1071,105 @@ namespace NeantBoost
             r.PerformanceScore = totalWeight > 0
                 ? (int)Math.Round(100.0 * earnedWeight / totalWeight)
                 : 100;
+        }
+
+        public static List<HomeHighlight> BuildHomeHighlights(SystemAuditReport r)
+        {
+            var list = new List<HomeHighlight>();
+            if (r == null) return list;
+
+            var lockedDisplays = r.Displays.Where(d => d.CanUpgradeHz).ToList();
+            if (lockedDisplays.Count > 0)
+            {
+                var first = lockedDisplays[0];
+                string extra = lockedDisplays.Count > 1 ? $" (+{lockedDisplays.Count - 1} more)" : "";
+                list.Add(new HomeHighlight
+                {
+                    Status = "action",
+                    Text = $"Monitor stuck at {first.CurrentHz} Hz — {first.MaxProgressiveHz} Hz native speed ready to unlock{extra}"
+                });
+            }
+            else if (r.Displays.Count > 0)
+            {
+                string disp = string.Join(" · ", r.Displays.Take(2).Select(d => $"{d.ShortLabel} {d.CurrentHz} Hz"));
+                list.Add(new HomeHighlight
+                {
+                    Status = "good",
+                    Text = $"Displays running at native speed ({disp})"
+                });
+            }
+
+            int actionableCore = r.Findings.Count(f => f.Category == "core" && f.Status == "ACTIONABLE" && f.Id != "display_hz" && f.Id != "safe_cleanup");
+            if (actionableCore > 0)
+            {
+                list.Add(new HomeHighlight
+                {
+                    Status = "action",
+                    Text = $"{actionableCore} safe Windows, GPU & latency speedup{(actionableCore == 1 ? "" : "s")} ready to apply"
+                });
+            }
+            else
+            {
+                list.Add(new HomeHighlight
+                {
+                    Status = "good",
+                    Text = "Core GPU, mouse, network, SSD & privacy optimizations are active"
+                });
+            }
+
+            bool hasStandby = r.Memory.StandbyCacheGb >= 0.75;
+            bool hasJunk = r.ReclaimableMb >= 50.0;
+            if (hasStandby && hasJunk)
+            {
+                list.Add(new HomeHighlight
+                {
+                    Status = "action",
+                    Text = $"{r.Memory.StandbyCacheGb:F1} GB cached Standby RAM + {r.ReclaimableMb:F0} MB old temp files ready to clear"
+                });
+            }
+            else if (hasStandby)
+            {
+                list.Add(new HomeHighlight
+                {
+                    Status = "action",
+                    Text = $"{r.Memory.StandbyCacheGb:F1} GB Standby RAM cache ready for instant 1-click refresh"
+                });
+            }
+            else if (hasJunk)
+            {
+                list.Add(new HomeHighlight
+                {
+                    Status = "action",
+                    Text = $"{r.ReclaimableMb:F0} MB of old temporary files ready to reclaim safely"
+                });
+            }
+            else
+            {
+                list.Add(new HomeHighlight
+                {
+                    Status = "good",
+                    Text = $"RAM ({r.Memory.AvailableGb:F1} GB available) & SSD ({r.SystemDriveFreeGb:F0} GB free) look clean"
+                });
+            }
+
+            int actionableDev = r.Findings.Count(f => f.Category == "dev" && f.Status == "ACTIONABLE" && f.Id != "dev_defender");
+            if (actionableDev > 0)
+            {
+                list.Add(new HomeHighlight
+                {
+                    Status = "action",
+                    Text = $"{actionableDev} detected developer tool speedup{(actionableDev == 1 ? "" : "s")} available in Work & Dev mode"
+                });
+            }
+            else if (r.RamDimms == 1 || r.RamXmpSuspectedOff)
+            {
+                string tip = r.RamDimms == 1
+                    ? "Hardware tip: Single-channel RAM detected (1 stick) — see Hardware & Proof"
+                    : $"Hardware tip: RAM running at {r.RamConfiguredMhz} MHz (rated {r.RamRatedMhz} MHz) — check BIOS XMP/EXPO";
+                list.Add(new HomeHighlight { Status = "tip", Text = tip });
+            }
+
+            return list;
         }
 
         public static string FormatMarkdownReport(SystemAuditReport r, int? initialScore = null, double? initialFreeRamGb = null, double? initialFreeDiskGb = null)
