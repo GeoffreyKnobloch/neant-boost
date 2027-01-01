@@ -3,10 +3,11 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Management;
+using System.Net;
 using System.ServiceProcess;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Microsoft.Win32;
 
 namespace NeantBoost
@@ -24,7 +25,57 @@ namespace NeantBoost
                 .FirstOrDefault();
         }
 
-        public static void ApplyPlan(IEnumerable<string> selectedIds, Action<string> log)
+        public static string FormatDryRunPlan(SystemAuditReport audit, IEnumerable<string> selectedIds)
+        {
+            var ids = new HashSet<string>(selectedIds ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+            var sb = new StringBuilder();
+            sb.AppendLine($"NEANT BOOST v{Win32Native.Version} — DRY-RUN PREVIEW (Zero system changes made)");
+            sb.AppendLine(new string('=', 72));
+            foreach (var f in audit.Findings.Where(x => ids.Contains(x.Id)))
+            {
+                sb.AppendLine($"[{f.Category.ToUpperInvariant()}] {f.Title}");
+                foreach (var act in f.ExactActions)
+                    sb.AppendLine($"   -> {act}");
+            }
+            if (ids.Count == 0)
+                sb.AppendLine("No optimizations currently selected.");
+            return sb.ToString();
+        }
+
+        public static bool SetStartupItemEnabled(StartupItem item, bool enable, Action<string> log)
+        {
+            if (item == null || item.IsProtected) return false;
+            try
+            {
+                RegistryHive hive = item.Scope == "HKLM" ? RegistryHive.LocalMachine : RegistryHive.CurrentUser;
+                using (var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64))
+                using (var key = root.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", true))
+                {
+                    byte[] data = new byte[12];
+                    if (enable)
+                    {
+                        data[0] = 0x02; // Official Task Manager Enabled flag
+                    }
+                    else
+                    {
+                        data[0] = 0x03; // Official Task Manager Disabled flag + FILETIME timestamp
+                        byte[] ft = BitConverter.GetBytes(DateTime.UtcNow.ToFileTimeUtc());
+                        Buffer.BlockCopy(ft, 0, data, 4, 8);
+                    }
+                    key.SetValue(item.Name, data, RegistryValueKind.Binary);
+                }
+                item.IsEnabled = enable;
+                log?.Invoke($"Startup [{item.Scope}] {item.Name} -> {(enable ? "ENABLED" : "DISABLED")} (Task Manager synced).");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                log?.Invoke($"Startup toggle requires Administrator for HKLM or failed: {ex.Message}");
+                return false;
+            }
+        }
+
+        public static void ApplyPlan(IEnumerable<string> selectedIds, bool createRestorePoint, Action<string> log)
         {
             var ids = new HashSet<string>(selectedIds ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
             if (ids.Count == 0)
@@ -42,7 +93,14 @@ namespace NeantBoost
             }
 
             string backupDir = CreateBackupSnapshot(audit, log);
-            log($"Backup snapshot saved to: {backupDir}");
+            log($"Snapshot backup saved: {backupDir}");
+
+            if (createRestorePoint && needsAdmin && Win32Native.IsAdministrator())
+            {
+                log("Creating Windows System Restore Point (Double Safety Net)...");
+                RunPowerShell("Checkpoint-Computer -Description 'NEANT BOOST v2.0 Pre-Apply' -RestorePointType MODIFY_SETTINGS -ErrorAction SilentlyContinue", log);
+                log("System Restore Point checkpoint requested (skipped silently if System Restore is disabled on C:).");
+            }
 
             if (ids.Contains("display_hz"))
             {
@@ -52,13 +110,22 @@ namespace NeantBoost
 
             if (ids.Contains("gpu_latency"))
             {
-                log("=== Applying GPU Scheduling, Game Mode & Latency Tuning ===");
+                log("=== Applying GPU HAGS, MSI Mode, Game Mode & Low-Latency Scheduler ===");
                 if (audit.HasDiscreteGpu)
+                {
                     SetRegDword(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 2, log);
+                    if (!audit.GpuMsiSupported && !string.IsNullOrEmpty(audit.GpuPnpId) &&
+                        audit.GpuPnpId.StartsWith("PCI\\", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string msiKey = $@"SYSTEM\CurrentControlSet\Enum\{audit.GpuPnpId}\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties";
+                        SetRegDword(RegistryHive.LocalMachine, msiKey, "MSISupported", 1, log);
+                    }
+                }
                 SetRegDword(RegistryHive.CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1, log);
                 SetRegDword(RegistryHive.CurrentUser, @"Software\Microsoft\GameBar", "AllowAutoGameMode", 1, log);
                 SetRegDword(RegistryHive.CurrentUser, @"System\GameConfigStore", "GameDVR_Enabled", 0, log);
                 SetRegDword(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0, log);
+                SetRegDword(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\GameDVR", "HistoricalCaptureEnabled", 0, log);
                 SetRegDword(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "NetworkThrottlingIndex", unchecked((int)0xFFFFFFFF), log);
                 SetRegDword(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "SystemResponsiveness", 10, log);
                 SetRegDword(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", "GPU Priority", 8, log);
@@ -68,19 +135,43 @@ namespace NeantBoost
                 SetRegDword(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", 38, log);
             }
 
+            if (ids.Contains("mouse_raw"))
+            {
+                log("=== Applying Raw 1:1 Mouse Input (Disabling Enhance Pointer Precision) ===");
+                bool ok = Win32Native.SetMouseAcceleration(false);
+                log(ok ? "Mouse acceleration disabled live (1:1 linear pointer input active immediately)." : "Mouse accel update skipped.");
+            }
+
+            if (ids.Contains("network_latency"))
+            {
+                log("=== Tuning Competitive Network Stack (TCPNoDelay & QoS) ===");
+                foreach (var guid in audit.ActiveNicGuids)
+                {
+                    string key = $@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{guid}";
+                    SetRegDword(RegistryHive.LocalMachine, key, "TCPNoDelay", 1, log);
+                    SetRegDword(RegistryHive.LocalMachine, key, "TcpAckFrequency", 1, log);
+                }
+                SetRegDword(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\Psched", "NonBestEffortLimit", 0, log);
+                RunSilent("ipconfig.exe", "/flushdns");
+                log($"Applied TCPNoDelay + TcpAckFrequency across {audit.ActiveNicGuids.Count} active NIC(s) and set QoS reserve to 0%.");
+            }
+
             if (ids.Contains("power_usb"))
             {
-                log("=== Tuning Active Power Plan & USB Anti-Stutter ===");
+                log("=== Tuning Power Plan & USB Anti-Stutter ===");
                 RunSilent("powercfg.exe", "/SETACVALUEINDEX SCHEME_CURRENT SUB_DISK DISKIDLE 0");
                 RunSilent("powercfg.exe", "/SETACVALUEINDEX SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0");
+                RunSilent("powercfg.exe", "/SETACVALUEINDEX SCHEME_CURRENT SUB_PCIEXPRESS ASPM 0");
                 if (!audit.IsLaptop)
                 {
                     RunSilent("powercfg.exe", "/SETDCVALUEINDEX SCHEME_CURRENT SUB_DISK DISKIDLE 0");
                     RunSilent("powercfg.exe", "/SETDCVALUEINDEX SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0");
+                    SetRegDword(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", 1, log);
                 }
-                RunSilent("powercfg.exe", "/SETACVALUEINDEX SCHEME_CURRENT SUB_PCIEXPRESS ASPM 0");
                 RunSilent("powercfg.exe", "/SETACTIVE SCHEME_CURRENT");
-                log("Power plan updated: AC SSD idle sleep OFF, USB Selective Suspend OFF, PCIe ASPM Off.");
+                log(audit.IsLaptop
+                    ? "Laptop AC profile tuned (battery DC savings preserved)."
+                    : "Desktop power plan tuned: SSD sleep OFF, USB Selective Suspend OFF, PCIe ASPM Off, Power Throttling OFF.");
             }
 
             if (ids.Contains("ssd_ntfs"))
@@ -95,15 +186,17 @@ namespace NeantBoost
 
             if (ids.Contains("smart_pagefile"))
             {
-                log("=== Configuring Smart Managed Pagefile (8 GB - 24 GB) ===");
+                int initMb = audit.RamTotalGb >= 31 ? 4096 : 8192;
+                int maxMb = audit.RamTotalGb >= 31 ? 16384 : 24576;
+                log($"=== Configuring Smart Managed Pagefile ({initMb / 1024} GB - {maxMb / 1024} GB) ===");
                 RunPowerShell(
                     "$cs = Get-CimInstance Win32_ComputerSystem; " +
                     "if ($cs.AutomaticManagedPagefile) { Set-CimInstance -InputObject $cs -Property @{ AutomaticManagedPagefile = $false } }; " +
                     "$pf = Get-CimInstance Win32_PageFileSetting -Filter \"Name='C:\\\\pagefile.sys'\" -ErrorAction SilentlyContinue; " +
-                    "if ($pf) { Set-CimInstance -InputObject $pf -Property @{ InitialSize = 8192; MaximumSize = 24576 } } " +
-                    "else { New-CimInstance -ClassName Win32_PageFileSetting -Property @{ Name='C:\\pagefile.sys'; InitialSize=8192; MaximumSize=24576 } | Out-Null }",
+                    $"if ($pf) {{ Set-CimInstance -InputObject $pf -Property @{{ InitialSize = {initMb}; MaximumSize = {maxMb} }} }} " +
+                    $"else {{ New-CimInstance -ClassName Win32_PageFileSetting -Property @{{ Name='C:\\\\pagefile.sys'; InitialSize={initMb}; MaximumSize={maxMb} }} | Out-Null }}",
                     log);
-                log("Pagefile configured to 8,192 MB initial / 24,576 MB max (reclaims excess SSD space on reboot).");
+                log($"Pagefile configured to {initMb:N0} MB initial / {maxMb:N0} MB max (takes effect on next reboot).");
             }
 
             if (ids.Contains("safe_cleanup"))
@@ -141,7 +234,6 @@ namespace NeantBoost
                 SetRegDword(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-338393Enabled", 0, log);
                 SetRegDword(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\SearchSettings", "IsDeviceSearchHistoryEnabled", 0, log);
 
-                // Safe service trimming — preserve Defender, Firewall, Update, Audio, Network, GPU, Printers
                 if (audit.PhysicalPrinterCount == 0)
                     ConfigureService("Spooler", "Manual", true, log);
                 else
@@ -155,13 +247,18 @@ namespace NeantBoost
 
                 DisableTelemetryTasks(log);
                 RunSilent("ipconfig.exe", "/flushdns");
-                log("Flushed DNS cache.");
             }
 
             if (ids.Contains("dev_vs2026") && audit.HasVisualStudio2026)
             {
                 log("=== Optimizing Visual Studio 2026 Unified Settings & Telemetry ===");
-                ApplyVisualStudio2026Optimizations(audit, backupDir, log);
+                ApplyVisualStudio2026Optimizations(audit, log);
+            }
+
+            if (ids.Contains("dev_vscode") && audit.HasVsCode)
+            {
+                log("=== Optimizing VS Code File Watchers, Search & Telemetry ===");
+                ApplyVsCodeOptimizations(audit, log);
             }
 
             if (ids.Contains("dev_git") && audit.HasGit)
@@ -175,7 +272,8 @@ namespace NeantBoost
                     "core.commitGraph true",
                     "fetch.writeCommitGraph true",
                     "gc.writeCommitGraph true",
-                    "index.threads true"
+                    "index.threads true",
+                    "protocol.version 2"
                 };
                 foreach (var pair in pairs)
                 {
@@ -184,20 +282,26 @@ namespace NeantBoost
                 }
             }
 
+            if (ids.Contains("dev_wsl2") && audit.HasWsl)
+            {
+                log("=== Applying Smart WSL2 / Docker Desktop Memory Cap (.wslconfig) ===");
+                ApplyWsl2MemoryCap(audit, log);
+            }
+
             if (ids.Contains("dev_defender"))
             {
                 log("=== Adding Scoped Windows Defender Dev Exclusions (Real-Time Protection Stays ON) ===");
                 ApplyDefenderDevExclusions(audit, log);
             }
 
-            if (ids.Contains("dev_wsearch"))
+            if (ids.Contains("dev_wsearch") && audit.DetectedDevFolders.Count > 0)
             {
                 log("=== Excluding Dev Repo Folders from Windows Search (COM SaveAll) ===");
                 foreach (var line in Win32Native.ExcludePathsFromWindowsSearch(audit.DetectedDevFolders)) log(line);
                 RunPowerShell("Restart-Service WSearch -Force -ErrorAction SilentlyContinue", log);
             }
 
-            log("=== NEANT BOOST COMPLETE — Reboot when convenient to finalize kernel/pagefile/HAGS changes ===");
+            log("=== NEANT BOOST v2.0 COMPLETE — Reboot when convenient to finalize kernel/pagefile/HAGS changes ===");
         }
 
         public static void RestoreLatestBackup(Action<string> log)
@@ -229,27 +333,33 @@ namespace NeantBoost
             DeleteRegValueIfPresent(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppCompat", "DisableInventory");
             DeleteRegValueIfPresent(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "DisableWebSearch");
             DeleteRegValueIfPresent(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "ConnectedSearchUseWeb");
+            DeleteRegValueIfPresent(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\Psched", "NonBestEffortLimit");
+            DeleteRegValueIfPresent(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff");
 
-            // Restore AutomaticManagedPagefile
             RunPowerShell("$cs = Get-CimInstance Win32_ComputerSystem; Set-CimInstance -InputObject $cs -Property @{ AutomaticManagedPagefile = $true }", log);
             log("Restored Windows automatic pagefile management.");
 
-            // Restore VS 2026 settings.json if backed up
-            string vsManifest = Path.Combine(dir, "vs2026-path.txt");
-            string vsBak = Path.Combine(dir, "vs2026-settings.json.bak");
-            if (File.Exists(vsManifest) && File.Exists(vsBak))
-            {
-                string dest = File.ReadAllText(vsManifest).Trim();
-                if (!string.IsNullOrEmpty(dest) && Directory.Exists(Path.GetDirectoryName(dest)))
-                {
-                    File.Copy(vsBak, dest, true);
-                    log("Restored original Visual Studio 2026 settings.json.");
-                }
-            }
+            RestoreConfigPair(dir, "vs2026-path.txt", "vs2026-settings.json.bak", "Visual Studio 2026 settings.json", log);
+            RestoreConfigPair(dir, "vscode-path.txt", "vscode-settings.json.bak", "VS Code settings.json", log);
+            RestoreConfigPair(dir, "wslconfig-path.txt", "wslconfig.bak", ".wslconfig", log);
 
-            // Restore Spooler to Automatic if needed
             ConfigureService("Spooler", "Automatic", false, log);
             log("=== Rollback complete. Reboot to finalize restored settings. ===");
+        }
+
+        private static void RestoreConfigPair(string dir, string pathFile, string bakFile, string label, Action<string> log)
+        {
+            string p = Path.Combine(dir, pathFile);
+            string b = Path.Combine(dir, bakFile);
+            if (File.Exists(p) && File.Exists(b))
+            {
+                string dest = File.ReadAllText(p, Encoding.UTF8).Trim();
+                if (!string.IsNullOrEmpty(dest) && Directory.Exists(Path.GetDirectoryName(dest)))
+                {
+                    File.Copy(b, dest, true);
+                    log("Restored original " + label + ".");
+                }
+            }
         }
 
         private static string CreateBackupSnapshot(SystemAuditReport audit, Action<string> log)
@@ -263,26 +373,62 @@ namespace NeantBoost
                 new[] { @"HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "GraphicsDrivers.reg" },
                 new[] { @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "SystemProfile.reg" },
                 new[] { @"HKLM\SYSTEM\CurrentControlSet\Control\PriorityControl", "PriorityControl.reg" },
+                new[] { @"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces", "TcpipInterfaces.reg" },
                 new[] { @"HKCU\Control Panel\Desktop", "Desktop.reg" },
+                new[] { @"HKCU\Control Panel\Mouse", "Mouse.reg" },
                 new[] { @"HKCU\Software\Microsoft\GameBar", "GameBar.reg" },
                 new[] { @"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ExplorerAdvanced.reg" },
-                new[] { @"HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "ContentDeliveryManager.reg" }
+                new[] { @"HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "ContentDeliveryManager.reg" },
+                new[] { @"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", "StartupApprovedHKCU.reg" }
             };
             foreach (var e in exports)
-            {
-                string dest = Path.Combine(dir, e[1]);
-                RunSilent("reg.exe", $"export \"{e[0]}\" \"{dest}\" /y");
-            }
+                RunSilent("reg.exe", $"export \"{e[0]}\" \"{Path.Combine(dir, e[1])}\" /y");
 
             if (audit.HasVisualStudio2026 && File.Exists(audit.Vs2026SettingsPath))
             {
                 File.Copy(audit.Vs2026SettingsPath, Path.Combine(dir, "vs2026-settings.json.bak"), true);
                 File.WriteAllText(Path.Combine(dir, "vs2026-path.txt"), audit.Vs2026SettingsPath, Encoding.UTF8);
             }
+            if (audit.HasVsCode && File.Exists(audit.VsCodeSettingsPath))
+            {
+                File.Copy(audit.VsCodeSettingsPath, Path.Combine(dir, "vscode-settings.json.bak"), true);
+                File.WriteAllText(Path.Combine(dir, "vscode-path.txt"), audit.VsCodeSettingsPath, Encoding.UTF8);
+            }
+            if (audit.HasWsl && File.Exists(audit.WslConfigPath))
+            {
+                File.Copy(audit.WslConfigPath, Path.Combine(dir, "wslconfig.bak"), true);
+                File.WriteAllText(Path.Combine(dir, "wslconfig-path.txt"), audit.WslConfigPath, Encoding.UTF8);
+            }
             return dir;
         }
 
-        private static void ApplyVisualStudio2026Optimizations(SystemAuditReport audit, string backupDir, Action<string> log)
+        public static async Task<string> CheckLatestReleaseAsync()
+        {
+            try
+            {
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+                var req = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/GeoffreyKnobloch/neant-boost/releases/latest");
+                req.UserAgent = "NeantBoost/" + Win32Native.Version;
+                req.Timeout = 5000;
+                using (var resp = await req.GetResponseAsync())
+                using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                {
+                    string json = await sr.ReadToEndAsync();
+                    var m = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"v?([^\"]+)\"");
+                    if (!m.Success) return "Could not parse latest release version.";
+                    string latest = m.Groups[1].Value.Trim();
+                    return string.Equals(latest, Win32Native.Version, StringComparison.OrdinalIgnoreCase)
+                        ? $"You are up to date (NEANT BOOST v{Win32Native.Version})."
+                        : $"Update available: v{latest} (you have v{Win32Native.Version}) — download at https://neant.tv/boost";
+                }
+            }
+            catch (Exception ex)
+            {
+                return "Update check skipped (offline or rate-limited): " + ex.Message;
+            }
+        }
+
+        private static void ApplyVisualStudio2026Optimizations(SystemAuditReport audit, Action<string> log)
         {
             try
             {
@@ -345,7 +491,6 @@ namespace NeantBoost
                 File.WriteAllText(audit.Vs2026SettingsPath, json, new UTF8Encoding(false));
                 log($"Updated VS 2026 settings.json (maxParallelBuilds={maxBuilds}, GPU accel={(audit.HasDiscreteGpu ? "prefer" : "auto")}).");
 
-                // Telemetry opt-out
                 SetRegDword(RegistryHive.CurrentUser, @"Software\Microsoft\VisualStudio\Setup", "TelemetryOptIn", 0, log);
                 SetRegDword(RegistryHive.CurrentUser, @"Software\Microsoft\VisualStudio\Telemetry", "TurnOffSwitch", 1, log);
                 SetRegDword(RegistryHive.CurrentUser, @"Software\Microsoft\VSCommon\18.0\SQM", "OptIn", 0, log);
@@ -357,10 +502,58 @@ namespace NeantBoost
                 string vsTelem = Path.Combine(Path.GetTempPath(), "VSTelem");
                 if (Directory.Exists(vsTelem)) CleanDir(vsTelem, log);
             }
-            catch (Exception ex)
+            catch (Exception ex) { log("VS 2026 optimization warning: " + ex.Message); }
+        }
+
+        private static void ApplyVsCodeOptimizations(SystemAuditReport audit, Action<string> log)
+        {
+            try
             {
-                log("VS 2026 optimization warning: " + ex.Message);
+                string raw = File.Exists(audit.VsCodeSettingsPath) ? File.ReadAllText(audit.VsCodeSettingsPath, Encoding.UTF8) : "{}";
+                var dict = SimpleJson.ParseObject(raw);
+                var watcher = dict.ContainsKey("files.watcherExclude") && dict["files.watcherExclude"] is Dictionary<string, object> w
+                    ? w : new Dictionary<string, object>();
+                watcher["**/.git/objects/**"] = true;
+                watcher["**/.git/subtree-cache/**"] = true;
+                watcher["**/node_modules/**"] = true;
+                watcher["**/bin/**"] = true;
+                watcher["**/obj/**"] = true;
+                watcher["**/dist/**"] = true;
+                watcher["**/target/**"] = true;
+                dict["files.watcherExclude"] = watcher;
+
+                var search = dict.ContainsKey("search.exclude") && dict["search.exclude"] is Dictionary<string, object> s
+                    ? s : new Dictionary<string, object>();
+                search["**/node_modules"] = true;
+                search["**/bin"] = true;
+                search["**/obj"] = true;
+                search["**/dist"] = true;
+                search["**/target"] = true;
+                dict["search.exclude"] = search;
+                dict["telemetry.telemetryLevel"] = "off";
+
+                File.WriteAllText(audit.VsCodeSettingsPath, SimpleJson.FormatPretty(dict), new UTF8Encoding(false));
+                log("Updated VS Code settings.json (watcher/search exclusions & telemetry off).");
             }
+            catch (Exception ex) { log("VS Code optimization warning: " + ex.Message); }
+        }
+
+        private static void ApplyWsl2MemoryCap(SystemAuditReport audit, Action<string> log)
+        {
+            try
+            {
+                int capGb = audit.RamTotalGb >= 30 ? 8 : Math.Max(3, (int)Math.Floor(audit.RamTotalGb * 0.25));
+                string existing = File.Exists(audit.WslConfigPath) ? File.ReadAllText(audit.WslConfigPath, Encoding.UTF8) : "";
+                if (existing.IndexOf("memory=", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    log(".wslconfig already has a memory limit configured — preserved.");
+                    return;
+                }
+                string block = $"# Added by NEANT BOOST v{Win32Native.Version}\r\n[wsl2]\r\nmemory={capGb}GB\r\n\r\n[experimental]\r\nautoMemoryReclaim=gradual\r\n";
+                File.WriteAllText(audit.WslConfigPath, string.IsNullOrWhiteSpace(existing) ? block : existing.TrimEnd() + "\r\n\r\n" + block, new UTF8Encoding(false));
+                log($"Updated {audit.WslConfigPath} (memory={capGb}GB, autoMemoryReclaim=gradual).");
+            }
+            catch (Exception ex) { log("WSL2 config warning: " + ex.Message); }
         }
 
         private static void ApplyDefenderDevExclusions(SystemAuditReport audit, Action<string> log)
@@ -371,23 +564,27 @@ namespace NeantBoost
             string[] knownDevDirs =
             {
                 Path.Combine(userProfile, ".nuget", "packages"),
+                Path.Combine(userProfile, ".cargo"),
+                Path.Combine(userProfile, ".gradle"),
+                Path.Combine(userProfile, "go", "pkg"),
                 Path.Combine(localApp, "NuGet"),
                 Path.Combine(localApp, "Microsoft", "VisualStudio"),
                 Path.Combine(localApp, "Microsoft", "MSBuild"),
                 Path.Combine(localApp, "npm-cache"),
+                Path.Combine(localApp, "pnpm"),
+                Path.Combine(localApp, "pip", "Cache"),
                 @"C:\Program Files\Microsoft Visual Studio",
                 @"C:\Program Files\dotnet"
             };
             foreach (var d in knownDevDirs)
-            {
                 if (Directory.Exists(d)) paths.Add(d);
-            }
 
             string[] procs =
             {
                 "devenv.exe", "MSBuild.exe", "dotnet.exe", "VBCSCompiler.exe", "DevHub.exe",
                 "ServiceHub.RoslynCodeAnalysisService.exe", "ServiceHub.Host.dotnet.x64.exe",
-                "ServiceHub.IndexingService.exe", "tsc.exe", "testhost.exe", "vstest.console.exe", "git.exe"
+                "ServiceHub.IndexingService.exe", "tsc.exe", "node.exe", "cargo.exe", "rustc.exe",
+                "testhost.exe", "vstest.console.exe", "git.exe"
             };
 
             var sb = new StringBuilder();
@@ -397,7 +594,7 @@ namespace NeantBoost
                 sb.AppendLine($"Add-MpPreference -ExclusionProcess '{pr}' -ErrorAction SilentlyContinue;");
 
             RunPowerShell(sb.ToString(), log);
-            log($"Applied {paths.Distinct(StringComparer.OrdinalIgnoreCase).Count()} scoped dev path exclusions & {procs.Length} build-tool process exclusions.");
+            log($"Applied {paths.Distinct(StringComparer.OrdinalIgnoreCase).Count()} scoped dev path exclusions & {procs.Length} compiler process exclusions.");
         }
 
         private static void DisableTelemetryTasks(Action<string> log)
@@ -474,9 +671,7 @@ namespace NeantBoost
             try
             {
                 foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
-                {
                     try { sum += new FileInfo(f).Length; } catch { }
-                }
             }
             catch { }
             return sum;
@@ -539,9 +734,7 @@ namespace NeantBoost
             {
                 using (var baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64))
                 using (var key = baseKey.OpenSubKey(subKey, true))
-                {
                     key?.DeleteValue(name, false);
-                }
             }
             catch { }
         }
@@ -556,10 +749,8 @@ namespace NeantBoost
             catch { }
         }
 
-        private static string RunCapture(string exe, string args)
-        {
-            return SystemAuditor.RunProcessCapture(exe, args, 15000);
-        }
+        private static string RunCapture(string exe, string args) =>
+            SystemAuditor.RunProcessCapture(exe, args, 15000);
 
         private static void RunPowerShell(string script, Action<string> log)
         {
@@ -575,15 +766,9 @@ namespace NeantBoost
                     RedirectStandardError = true,
                     CreateNoWindow = true
                 };
-                using (var p = Process.Start(psi))
-                {
-                    p?.WaitForExit(60000);
-                }
+                using (var p = Process.Start(psi)) { p?.WaitForExit(60000); }
             }
-            catch (Exception ex)
-            {
-                log("PowerShell step warning: " + ex.Message);
-            }
+            catch (Exception ex) { log("PowerShell step warning: " + ex.Message); }
         }
     }
 }

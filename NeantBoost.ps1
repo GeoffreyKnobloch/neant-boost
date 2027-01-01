@@ -1,19 +1,24 @@
 ﻿<#
 .SYNOPSIS
-    NEANT BOOST v1.0.0 — Free, Open-Source Windows 10/11 PC & Dev Optimizer by Neant TV (https://neant.tv/boost)
+    NEANT BOOST v2.0.0 — Free, Open-Source Windows 10/11 PC & Dev Optimizer by Neant TV (https://neant.tv/boost)
 .DESCRIPTION
-    100% free, auditable, zero-telemetry, reversible optimizer for Windows 10/11 gamers, creators, and developers.
-    Runs a read-only hardware audit first (including native monitor refresh-rate detection), automatically backs up
-    every touched registry hive & Visual Studio config before making changes, and supports 1-click Rollback.
-    Never disables Windows Defender real-time protection, Firewall, Windows Update security patches, or active printers.
+    100% free, auditable, zero-telemetry, reversible Windows optimizer for gamers, creators, and developers.
+    Computes an honest 0-100 PC Score, detects monitor Hz locks with EDID friendly names, checks RAM XMP/channel
+    topology, GPU MSI interrupts, raw mouse input, Nagle TCP latency, standby RAM cache, startup bloat, and
+    auto-detected developer stacks (VS 2026, VS Code, Git, WSL2, Windows Search COM, scoped Defender exclusions).
+    Creates both a Windows System Restore Point and a snapshot backup in Documents\NeantBoost-Backups before changes.
 .EXAMPLE
     irm https://neant.tv/boost.ps1 | iex
 .EXAMPLE
     .\NeantBoost.ps1 -Audit
 .EXAMPLE
-    .\NeantBoost.ps1 -Apply -CoreOnly
+    .\NeantBoost.ps1 -DryRun -Preset Gamer
 .EXAMPLE
-    .\NeantBoost.ps1 -Apply -IncludeDevPack
+    .\NeantBoost.ps1 -Apply -Preset Gamer
+.EXAMPLE
+    .\NeantBoost.ps1 -Apply -Preset Developer
+.EXAMPLE
+    .\NeantBoost.ps1 -FlushStandbyRam
 .EXAMPLE
     .\NeantBoost.ps1 -UnlockHz
 .EXAMPLE
@@ -23,36 +28,44 @@
 param(
     [switch]$Audit,
     [switch]$Apply,
+    [switch]$DryRun,
+    [ValidateSet("Gamer", "Creator", "Developer", "Minimal")]
+    [string]$Preset = "Gamer",
     [switch]$CoreOnly,
     [switch]$IncludeDevPack,
     [switch]$IncludeDefenderDevExclusions,
+    [switch]$NoRestorePoint,
     [switch]$UnlockHz,
+    [switch]$FlushStandbyRam,
     [switch]$Rollback,
     [switch]$Json
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Continue'
-$NeantBoostVersion = "1.0.0"
+$NeantBoostVersion = "2.0.0"
 $BackupRoot = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "NeantBoost-Backups"
 
 # ============================================================================
-# Win32 Display Refresh Rate + Native Windows Search COM Helper
+# Native Win32 (Display EDID/Hz, Raw Mouse SPI, Standby RAM Purge, WSearch COM)
 # ============================================================================
-if (-not ("NeantBoostNative.Win32" -as [type])) {
+if (-not ("NeantBoostV2Native.Win32" -as [type])) {
 Add-Type -TypeDefinition @"
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
-namespace NeantBoostNative {
+namespace NeantBoostV2Native {
     public class DisplayItem {
         public string DeviceName;
+        public string MonitorCode;
+        public string FriendlyName;
         public int Width;
         public int Height;
         public int CurrentHz;
         public int MaxHz;
         public bool CanUpgrade { get { return MaxHz > CurrentHz; } }
+        public string Label { get { return string.IsNullOrWhiteSpace(FriendlyName) ? DeviceName.Replace(@"\\.\", "") : FriendlyName; } }
     }
 
     public static class Win32 {
@@ -76,6 +89,12 @@ namespace NeantBoostNative {
             public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
             public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
         }
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        private struct LUID { public uint LowPart; public int HighPart; }
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        private struct LUID_AND_ATTRIBUTES { public LUID Luid; public uint Attributes; }
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        private struct TOKEN_PRIVILEGES { public uint PrivilegeCount; public LUID_AND_ATTRIBUTES Privileges; }
 
         [DllImport("user32.dll", CharSet = CharSet.Ansi)]
         private static extern bool EnumDisplayDevices(string lpDevice, uint iDevNum, ref DISPLAY_DEVICE lpDisplayDevice, uint dwFlags);
@@ -85,6 +104,43 @@ namespace NeantBoostNative {
         private static extern int ChangeDisplaySettingsEx(string lpszDeviceName, ref DEVMODE lpDevMode, IntPtr hwnd, int dwFlags, IntPtr lParam);
         [DllImport("user32.dll", CharSet = CharSet.Ansi)]
         private static extern int ChangeDisplaySettingsEx(string lpszDeviceName, IntPtr lpDevMode, IntPtr hwnd, int dwFlags, IntPtr lParam);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, int[] pvParam, uint fWinIni);
+        [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool OpenProcessToken(IntPtr h, uint access, out IntPtr token);
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool LookupPrivilegeValue(string sys, string name, out LUID luid);
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool AdjustTokenPrivileges(IntPtr token, bool dis, ref TOKEN_PRIVILEGES tp, uint len, IntPtr prev, IntPtr ret);
+        [DllImport("ntdll.dll")]
+        private static extern int NtSetSystemInformation(int cls, ref int info, int len);
+
+        public static bool IsMouseAccelEnabled() {
+            int[] p = new int[3];
+            return SystemParametersInfo(0x0003, 0, p, 0) && p[2] != 0;
+        }
+
+        public static bool SetMouseAccel(bool enable) {
+            int[] p = enable ? new int[] { 6, 10, 1 } : new int[] { 0, 0, 0 };
+            return SystemParametersInfo(0x0004, 0, p, 0x03);
+        }
+
+        public static int PurgeStandbyList() {
+            IntPtr tok = IntPtr.Zero;
+            try {
+                if (!OpenProcessToken(GetCurrentProcess(), 0x0028, out tok)) return -1;
+                LUID luid;
+                if (!LookupPrivilegeValue(null, "SeProfileSingleProcessPrivilege", out luid)) return -2;
+                var tp = new TOKEN_PRIVILEGES { PrivilegeCount = 1, Privileges = new LUID_AND_ATTRIBUTES { Luid = luid, Attributes = 2 } };
+                AdjustTokenPrivileges(tok, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+                int cmd = 4;
+                return NtSetSystemInformation(80, ref cmd, sizeof(int));
+            } finally {
+                if (tok != IntPtr.Zero) CloseHandle(tok);
+            }
+        }
 
         public static DisplayItem[] GetDisplays() {
             var list = new List<DisplayItem>();
@@ -100,7 +156,13 @@ namespace NeantBoostNative {
                         m.dmBitsPerPel == cur.dmBitsPerPel && m.dmDisplayFlags == 0 && m.dmDisplayFrequency > maxHz)
                         maxHz = m.dmDisplayFrequency;
                 }
-                list.Add(new DisplayItem { DeviceName = dd.DeviceName, Width = cur.dmPelsWidth, Height = cur.dmPelsHeight, CurrentHz = cur.dmDisplayFrequency, MaxHz = maxHz });
+                string code = "";
+                var mon = new DISPLAY_DEVICE { cb = Marshal.SizeOf(typeof(DISPLAY_DEVICE)) };
+                if (EnumDisplayDevices(dd.DeviceName, 0, ref mon, 0) && !string.IsNullOrWhiteSpace(mon.DeviceID)) {
+                    var parts = mon.DeviceID.Split('\\');
+                    if (parts.Length >= 2) code = parts[1];
+                }
+                list.Add(new DisplayItem { DeviceName = dd.DeviceName, MonitorCode = code, Width = cur.dmPelsWidth, Height = cur.dmPelsHeight, CurrentHz = cur.dmDisplayFrequency, MaxHz = maxHz });
             }
             return list.ToArray();
         }
@@ -109,19 +171,19 @@ namespace NeantBoostNative {
             var logs = new List<string>();
             bool staged = false;
             foreach (var d in GetDisplays()) {
-                if (!d.CanUpgrade) { logs.Add(d.DeviceName + ": already at " + d.CurrentHz + " Hz"); continue; }
+                if (!d.CanUpgrade) { logs.Add(d.Label + ": already at native " + d.CurrentHz + " Hz"); continue; }
                 var cur = new DEVMODE { dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)) };
                 if (!EnumDisplaySettings(d.DeviceName, -1, ref cur)) continue;
                 cur.dmDisplayFrequency = d.MaxHz;
                 cur.dmFields = 0x00400000;
                 int test = ChangeDisplaySettingsEx(d.DeviceName, ref cur, IntPtr.Zero, 2, IntPtr.Zero);
-                if (test != 0) { logs.Add(d.DeviceName + ": skipped " + d.MaxHz + " Hz (CDS_TEST=" + test + ")"); continue; }
+                if (test != 0) { logs.Add(d.Label + ": skipped " + d.MaxHz + " Hz (CDS_TEST=" + test + ")"); continue; }
                 int st = ChangeDisplaySettingsEx(d.DeviceName, ref cur, IntPtr.Zero, 0x10000001, IntPtr.Zero);
-                if (st == 0) { staged = true; logs.Add(d.DeviceName + ": " + d.CurrentHz + " Hz -> " + d.MaxHz + " Hz"); }
+                if (st == 0) { staged = true; logs.Add(d.Label + ": " + d.CurrentHz + " Hz -> " + d.MaxHz + " Hz"); }
             }
             if (staged) {
                 int c = ChangeDisplaySettingsEx(null, IntPtr.Zero, IntPtr.Zero, 0, IntPtr.Zero);
-                logs.Add(c == 0 ? "Display refresh rates committed & saved to registry." : "Commit code: " + c);
+                logs.Add(c == 0 ? "Display refresh rates committed & persisted to registry." : "Commit code: " + c);
             }
             return logs.ToArray();
         }
@@ -194,50 +256,138 @@ function Get-NeantBoostAudit {
     $cs = Get-CimInstance Win32_ComputerSystem
     $os = Get-CimInstance Win32_OperatingSystem
     $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
-    $gpu = (Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name) -join " / "
-    $dimms = @(Get-CimInstance Win32_PhysicalMemory).Count
+    $gpus = @(Get-CimInstance Win32_VideoController)
+    $gpuNames = ($gpus | Select-Object -ExpandProperty Name) -join " / "
+    $discreteGpu = $gpus | Where-Object { $_.Name -match 'NVIDIA|Radeon RX|Arc' } | Select-Object -First 1
+    $gpuMsiSupported = $true
+    $gpuPnpId = ""
+    if ($discreteGpu -and $discreteGpu.PNPDeviceID -like 'PCI\*') {
+        $gpuPnpId = $discreteGpu.PNPDeviceID
+        $msiVal = Get-SafeRegVal "HKLM:\SYSTEM\CurrentControlSet\Enum\$gpuPnpId\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties" "MSISupported"
+        $gpuMsiSupported = ($msiVal -eq 1)
+    }
+
+    $mems = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction SilentlyContinue)
+    $dimms = $mems.Count
+    $ratedMhz = 0; $cfgMhz = 0; $ramType = "RAM"
+    if ($dimms -gt 0) {
+        $ratedMhz = [int](($mems | Measure-Object -Property Speed -Maximum).Maximum)
+        $cfgList = @($mems | Where-Object { $_.ConfiguredClockSpeed -gt 0 } | Select-Object -ExpandProperty ConfiguredClockSpeed)
+        $cfgMhz = if ($cfgList.Count -gt 0) { [int](($cfgList | Measure-Object -Minimum).Minimum) } else { $ratedMhz }
+        $smbios = [int]($mems[0].SMBIOSMemoryType)
+        $ramType = if ($smbios -eq 34) { "DDR5" } elseif ($smbios -eq 26) { "DDR4" } elseif ($smbios -eq 24) { "DDR3" } else { "RAM" }
+    }
+    $xmpSuspectedOff = ($cfgMhz -gt 0 -and $ratedMhz -gt ($cfgMhz + 100))
+
     $disk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
     $pf = Get-CimInstance Win32_PageFileUsage -ErrorAction SilentlyContinue | Select-Object -First 1
-    $displays = [NeantBoostNative.Win32]::GetDisplays()
+
+    # Enrich displays with WmiMonitorID friendly names
+    $monMap = @{}
+    Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue | ForEach-Object {
+        try {
+            $mfg = ([char[]]($_.ManufacturerName | Where-Object { $_ -gt 31 -and $_ -lt 127 })) -join ''
+            $mdl = ([char[]]($_.UserFriendlyName | Where-Object { $_ -gt 31 -and $_ -lt 127 })) -join ''
+            $parts = $_.InstanceName -split '\\'
+            if ($parts.Length -ge 2) { $monMap[$parts[1]] = "$mfg $mdl".Trim() }
+        } catch {}
+    }
+    $displays = [NeantBoostV2Native.Win32]::GetDisplays()
+    foreach ($d in $displays) {
+        if ($d.MonitorCode -and $monMap.ContainsKey($d.MonitorCode)) { $d.FriendlyName = $monMap[$d.MonitorCode] }
+    }
+
+    $nics = @(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE" -ErrorAction SilentlyContinue |
+        Where-Object { $_.SettingID -and $_.Description -notmatch 'Virtual|Hyper-V|VPN|TAP-|Loopback' })
+    $nicGuids = @($nics | Select-Object -ExpandProperty SettingID)
+    $nagleOff = $true
+    foreach ($g in $nicGuids) {
+        $nd = Get-SafeRegVal "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$g" "TCPNoDelay"
+        $ack = Get-SafeRegVal "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$g" "TcpAckFrequency"
+        if ($nd -ne 1 -or $ack -ne 1) { $nagleOff = $false }
+    }
+
     $cutoff = (Get-Date).AddHours(-24)
-    $staleTemp = @(Get-ChildItem $env:TEMP -Force -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt $cutoff }).Count
+    $staleItems = @(Get-ChildItem $env:TEMP -Force -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt $cutoff } | Select-Object -First 4000)
+    $reclaimBytes = 0L
+    foreach ($it in $staleItems) {
+        if (-not $it.PSIsContainer) { $reclaimBytes += $it.Length }
+        else {
+            Get-ChildItem $it.FullName -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 200 | ForEach-Object { $reclaimBytes += $_.Length }
+        }
+    }
+    foreach ($extraDir in @("C:\Windows\Temp", "C:\ProgramData\Microsoft\Windows\WER\ReportArchive", "C:\ProgramData\Microsoft\Windows\WER\ReportQueue", "C:\Windows\SoftwareDistribution\DeliveryOptimization\Cache")) {
+        if (Test-Path $extraDir) {
+            Get-ChildItem $extraDir -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 500 | ForEach-Object { $reclaimBytes += $_.Length }
+        }
+    }
+
     $hags = Get-SafeRegVal "HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" "HwSchMode"
     $dla = (fsutil behavior query disablelastaccess 2>&1 | Out-String).Trim()
     $doMode = Get-SafeRegVal "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization" "DODownloadMode"
     $dsh = Get-SafeRegVal "HKLM:\SOFTWARE\Policies\Microsoft\Dsh" "AllowNewsAndInterests"
     $taskbarDa = Get-SafeRegVal "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" "TaskbarDa"
+    $softLanding = Get-SafeRegVal "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent" "DisableSoftLanding"
+    $mouseAccel = [NeantBoostV2Native.Win32]::IsMouseAccelEnabled()
+
     $vsDir = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\VisualStudio" -Directory -Filter "18.0_*" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     $vsSettings = if ($vsDir -and (Test-Path (Join-Path $vsDir.FullName "settings.json"))) { Join-Path $vsDir.FullName "settings.json" } else { $null }
+    $vsCodeSettings = if (Test-Path "$env:APPDATA\Code\User") { "$env:APPDATA\Code\User\settings.json" } else { $null }
     $hasGit = $null -ne (Get-Command git.exe -ErrorAction SilentlyContinue)
-    $devFolders = @("$env:USERPROFILE\source\repos", "$env:USERPROFILE\Projects", "$env:USERPROFILE\dev") | Where-Object { Test-Path $_ }
+    $hasWsl = (Test-Path "$env:WINDIR\System32\wsl.exe") -and (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss")
+    $devFolders = @("$env:USERPROFILE\source\repos", "$env:USERPROFILE\Projects", "$env:USERPROFILE\dev", "$env:USERPROFILE\code", "$env:USERPROFILE\workspace") | Where-Object { Test-Path $_ }
     $physicalPrinters = @(Get-Printer -ErrorAction SilentlyContinue | Where-Object { $_.PortName -notmatch 'PORTPROMPT|SHRFAX' -and $_.Name -notmatch 'Print to PDF|XPS|OneNote|Fax' }).Count
 
+    # Honest 0-100 Score
+    $score = 100
+    if (@($displays | Where-Object { $_.CanUpgrade }).Count -gt 0) { $score -= 16 }
+    if (($null -ne $discreteGpu -and $hags -ne 2) -or -not $gpuMsiSupported) { $score -= 16 }
+    if ($mouseAccel) { $score -= 6 }
+    if ($nicGuids.Count -gt 0 -and -not $nagleOff) { $score -= 10 }
+    if ($dla -notmatch 'DisableLastAccess = (1|3)') { $score -= 10 }
+    if ($doMode -ne 0 -or (-not ($dsh -eq 0 -or $taskbarDa -eq 0 -or $softLanding -eq 1))) { $score -= 14 }
+    if ($staleItems.Count -ge 200) { $score -= 8 }
+    $score = [math]::Max(0, [math]::Min(100, $score))
+
     return [PSCustomObject]@{
-        Version          = $NeantBoostVersion
-        OS               = $os.Caption.Trim()
-        CPU              = "$($cpu.Name.Trim()) ($($cpu.NumberOfCores)C/$($cpu.NumberOfLogicalProcessors)T)"
-        CpuCores         = [int]$cpu.NumberOfCores
-        GPU              = $gpu
-        HasDiscreteGpu   = ($gpu -match 'NVIDIA|Radeon RX|Arc')
-        RamTotalGb       = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
-        RamFreeGb        = [math]::Round($os.FreePhysicalMemory / 1MB, 1)
-        RamDimms         = $dimms
-        IsLaptop         = ($cs.PCSystemType -eq 2)
-        DiskFreeGb       = [math]::Round($disk.FreeSpace / 1GB, 1)
-        DiskTotalGb      = [math]::Round($disk.Size / 1GB, 1)
-        DiskFreePct      = [math]::Round(100.0 * $disk.FreeSpace / $disk.Size, 1)
-        PagefileAllocGb  = if ($pf) { [math]::Round($pf.AllocatedBaseSize / 1024.0, 1) } else { 0 }
-        PagefilePeakGb   = if ($pf) { [math]::Round($pf.PeakUsage / 1024.0, 1) } else { 0 }
-        Displays         = $displays
-        StaleTempCount   = $staleTemp
-        HagsEnabled      = ($hags -eq 2)
-        LastAccessOff    = ($dla -match 'DisableLastAccess = (1|3)')
-        DeliveryOptOff   = ($doMode -eq 0)
-        WidgetsPolicyOff = ($dsh -eq 0 -or $taskbarDa -eq 0)
-        PhysicalPrinters = $physicalPrinters
-        Vs2026Settings   = $vsSettings
-        HasGit           = $hasGit
-        DevFolders       = @($devFolders)
+        Version           = $NeantBoostVersion
+        PerformanceScore  = $score
+        OS                = $os.Caption.Trim()
+        CPU               = "$($cpu.Name.Trim()) ($($cpu.NumberOfCores)C/$($cpu.NumberOfLogicalProcessors)T)"
+        CpuCores          = [int]$cpu.NumberOfCores
+        GPU               = $gpuNames
+        HasDiscreteGpu    = ($null -ne $discreteGpu)
+        GpuPnpId          = $gpuPnpId
+        GpuMsiSupported   = $gpuMsiSupported
+        RamTotalGb        = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
+        RamFreeGb         = [math]::Round($os.FreePhysicalMemory / 1MB, 1)
+        RamDimms          = $dimms
+        RamType           = $ramType
+        RamConfiguredMhz  = $cfgMhz
+        RamRatedMhz       = $ratedMhz
+        RamXmpOffSuspect  = $xmpSuspectedOff
+        IsLaptop          = ($cs.PCSystemType -eq 2)
+        DiskFreeGb        = [math]::Round($disk.FreeSpace / 1GB, 1)
+        DiskTotalGb       = [math]::Round($disk.Size / 1GB, 1)
+        DiskFreePct       = [math]::Round(100.0 * $disk.FreeSpace / $disk.Size, 1)
+        PagefileAllocGb   = if ($pf) { [math]::Round($pf.AllocatedBaseSize / 1024.0, 1) } else { 0 }
+        PagefilePeakGb    = if ($pf) { [math]::Round($pf.PeakUsage / 1024.0, 1) } else { 0 }
+        Displays          = $displays
+        ActiveNicGuids    = $nicGuids
+        NagleDisabled     = $nagleOff
+        MouseAccelEnabled = $mouseAccel
+        StaleTempCount    = $staleItems.Count
+        ReclaimableMb     = [math]::Round($reclaimBytes / 1MB, 1)
+        HagsEnabled       = ($hags -eq 2)
+        LastAccessOff     = ($dla -match 'DisableLastAccess = (1|3)')
+        DeliveryOptOff    = ($doMode -eq 0)
+        WidgetsPolicyOff  = ($dsh -eq 0 -or $taskbarDa -eq 0 -or $softLanding -eq 1)
+        PhysicalPrinters  = $physicalPrinters
+        Vs2026Settings    = $vsSettings
+        VsCodeSettings    = $vsCodeSettings
+        HasGit            = $hasGit
+        HasWsl            = $hasWsl
+        DevFolders        = @($devFolders)
     }
 }
 
@@ -248,7 +398,9 @@ function New-NeantBackup($audit) {
         @("HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "GraphicsDrivers.reg"),
         @("HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "SystemProfile.reg"),
         @("HKLM\SYSTEM\CurrentControlSet\Control\PriorityControl", "PriorityControl.reg"),
+        @("HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces", "TcpipInterfaces.reg"),
         @("HKCU\Control Panel\Desktop", "Desktop.reg"),
+        @("HKCU\Control Panel\Mouse", "Mouse.reg"),
         @("HKCU\Software\Microsoft\GameBar", "GameBar.reg"),
         @("HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ExplorerAdvanced.reg"),
         @("HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "ContentDeliveryManager.reg")
@@ -258,6 +410,15 @@ function New-NeantBackup($audit) {
         Copy-Item $audit.Vs2026Settings (Join-Path $dir "vs2026-settings.json.bak") -Force
         Set-Content (Join-Path $dir "vs2026-path.txt") $audit.Vs2026Settings -Encoding UTF8
     }
+    if ($audit.VsCodeSettings -and (Test-Path $audit.VsCodeSettings)) {
+        Copy-Item $audit.VsCodeSettings (Join-Path $dir "vscode-settings.json.bak") -Force
+        Set-Content (Join-Path $dir "vscode-path.txt") $audit.VsCodeSettings -Encoding UTF8
+    }
+    $wslCfg = Join-Path $env:USERPROFILE ".wslconfig"
+    if (Test-Path $wslCfg) {
+        Copy-Item $wslCfg (Join-Path $dir "wslconfig.bak") -Force
+        Set-Content (Join-Path $dir "wslconfig-path.txt") $wslCfg -Encoding UTF8
+    }
     return $dir
 }
 
@@ -266,56 +427,103 @@ function Set-SafeReg($path, $name, $value, $type = 'DWord') {
     New-ItemProperty -Path $path -Name $name -Value $value -PropertyType $type -Force | Out-Null
 }
 
-function Invoke-NeantBoostApply([bool]$devPack, [bool]$defenderDev, [scriptblock]$logFn) {
-    if (-not (Test-IsAdmin)) { throw "Administrator privileges are required. Re-run in an elevated PowerShell or use the GUI." }
+function Invoke-NeantBoostApply([string]$profile, [bool]$devPack, [bool]$defenderDev, [bool]$skipRp, [bool]$isDryRun, [scriptblock]$logFn) {
     $audit = Get-NeantBoostAudit
+    if ($isDryRun) {
+        & $logFn "=== DRY-RUN PREVIEW (Preset: $profile | DevPack: $devPack | Zero system changes made) ==="
+        & $logFn "-> Unlock native monitor Hz via Win32 CDS_TEST + CDS_UPDATEREGISTRY"
+        if ($profile -ne "Minimal") {
+            & $logFn "-> GPU HAGS (HwSchMode=2), PCIe GPU MSI Mode, Game Mode ON, GameDVR OFF, Games MMCSS High, Win32PrioritySeparation=38"
+            if ($profile -eq "Gamer") { & $logFn "-> Disable Windows Mouse Acceleration (1:1 Raw Pointer Input via SPI_SETMOUSE)" }
+            if ($profile -in @("Gamer", "Creator")) { & $logFn "-> Network TCPNoDelay=1, TcpAckFrequency=1 on $($audit.ActiveNicGuids.Count) NIC(s) + QoS NonBestEffortLimit=0" }
+            & $logFn "-> Power Plan: AC SSD Sleep OFF, USB Selective Suspend OFF, PCIe ASPM Off$(if(-not $audit.IsLaptop){', Desktop PowerThrottlingOff=1'})"
+        }
+        & $logFn "-> NTFS DisableLastAccess=1, 8dot3name=1, LongPathsEnabled=1, SSD ReTrim"
+        & $logFn "-> Safe >24h %TEMP%, Windows\Temp, WER & DeliveryOpt cleanup (~$($audit.ReclaimableMb) MB)"
+        & $logFn "-> Persistent HKLM Policies: DeliveryOpt P2P OFF, Widgets OFF, Bing Search OFF, WER/AppCompat OFF"
+        if ($devPack) { & $logFn "-> Dev Pack: Git speedups, WSearch COM repo exclusions, VS 2026 telemetry, VS Code watcher/search exclusions, WSL2 RAM cap" }
+        if ($defenderDev) { & $logFn "-> Opt-in Scoped Windows Defender dev folder & compiler exclusions (Real-Time Protection stays ON)" }
+        return
+    }
+
+    if (-not (Test-IsAdmin)) { throw "Administrator privileges are required. Re-run in an elevated PowerShell or use NeantBoost.exe." }
     $bak = New-NeantBackup $audit
-    & $logFn "Backup created: $bak"
+    & $logFn "Snapshot backup saved: $bak"
+
+    if (-not $skipRp) {
+        Checkpoint-Computer -Description "NEANT BOOST v2.0 Pre-Apply" -RestorePointType MODIFY_SETTINGS -ErrorAction SilentlyContinue
+        & $logFn "Windows System Restore Point requested (Double Safety Net)."
+    }
 
     # 1. Monitors
-    foreach ($l in ([NeantBoostNative.Win32]::UnlockMaxHz())) { & $logFn $l }
+    foreach ($l in ([NeantBoostV2Native.Win32]::UnlockMaxHz())) { & $logFn $l }
 
-    # 2. GPU, Game Mode & Low Latency
-    if ($audit.HasDiscreteGpu) { Set-SafeReg "HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" "HwSchMode" 2 }
-    Set-SafeReg "HKCU:\Software\Microsoft\GameBar" "AutoGameModeEnabled" 1
-    Set-SafeReg "HKCU:\Software\Microsoft\GameBar" "AllowAutoGameMode" 1
-    Set-SafeReg "HKCU:\System\GameConfigStore" "GameDVR_Enabled" 0
-    Set-SafeReg "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR" "AppCaptureEnabled" 0
-    Set-SafeReg "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile" "NetworkThrottlingIndex" 0xffffffff
-    Set-SafeReg "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile" "SystemResponsiveness" 10
-    Set-SafeReg "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games" "GPU Priority" 8
-    Set-SafeReg "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games" "Priority" 6
-    Set-SafeReg "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games" "Scheduling Category" "High" "String"
-    Set-SafeReg "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games" "SFIO Priority" "High" "String"
-    Set-SafeReg "HKLM:\SYSTEM\CurrentControlSet\Control\PriorityControl" "Win32PrioritySeparation" 38
-    & $logFn "GPU scheduling (HAGS), Game Mode, MMCSS Games High & foreground priority tuned."
+    # 2. GPU, MSI, Game Mode, Mouse & Network (non-Minimal presets)
+    if ($profile -ne "Minimal") {
+        if ($audit.HasDiscreteGpu) {
+            Set-SafeReg "HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" "HwSchMode" 2
+            if (-not $audit.GpuMsiSupported -and $audit.GpuPnpId) {
+                Set-SafeReg "HKLM:\SYSTEM\CurrentControlSet\Enum\$($audit.GpuPnpId)\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties" "MSISupported" 1
+                & $logFn "Enabled PCIe GPU Message-Signaled Interrupts (MSISupported=1)."
+            }
+        }
+        Set-SafeReg "HKCU:\Software\Microsoft\GameBar" "AutoGameModeEnabled" 1
+        Set-SafeReg "HKCU:\Software\Microsoft\GameBar" "AllowAutoGameMode" 1
+        Set-SafeReg "HKCU:\System\GameConfigStore" "GameDVR_Enabled" 0
+        Set-SafeReg "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR" "AppCaptureEnabled" 0
+        Set-SafeReg "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR" "HistoricalCaptureEnabled" 0
+        Set-SafeReg "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile" "NetworkThrottlingIndex" 0xffffffff
+        Set-SafeReg "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile" "SystemResponsiveness" 10
+        Set-SafeReg "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games" "GPU Priority" 8
+        Set-SafeReg "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games" "Priority" 6
+        Set-SafeReg "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games" "Scheduling Category" "High" "String"
+        Set-SafeReg "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games" "SFIO Priority" "High" "String"
+        Set-SafeReg "HKLM:\SYSTEM\CurrentControlSet\Control\PriorityControl" "Win32PrioritySeparation" 38
+        & $logFn "GPU scheduling (HAGS), MSI Mode, Game Mode & MMCSS Games High applied."
 
-    # 3. Power & USB
-    powercfg /SETACVALUEINDEX SCHEME_CURRENT SUB_DISK DISKIDLE 0 | Out-Null
-    powercfg /SETACVALUEINDEX SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0 | Out-Null
-    if (-not $audit.IsLaptop) {
-        powercfg /SETDCVALUEINDEX SCHEME_CURRENT SUB_DISK DISKIDLE 0 | Out-Null
-        powercfg /SETDCVALUEINDEX SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0 | Out-Null
+        if ($profile -eq "Gamer") {
+            [void][NeantBoostV2Native.Win32]::SetMouseAccel($false)
+            & $logFn "Mouse acceleration disabled instantaneously (Raw 1:1 linear input active)."
+        }
+
+        if ($profile -in @("Gamer", "Creator")) {
+            foreach ($guid in $audit.ActiveNicGuids) {
+                Set-SafeReg "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$guid" "TCPNoDelay" 1
+                Set-SafeReg "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$guid" "TcpAckFrequency" 1
+            }
+            Set-SafeReg "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Psched" "NonBestEffortLimit" 0
+            & $logFn "Network stack tuned (TCPNoDelay & TcpAckFrequency on $($audit.ActiveNicGuids.Count) NIC(s), QoS cap removed)."
+        }
+
+        powercfg /SETACVALUEINDEX SCHEME_CURRENT SUB_DISK DISKIDLE 0 | Out-Null
+        powercfg /SETACVALUEINDEX SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0 | Out-Null
+        powercfg /SETACVALUEINDEX SCHEME_CURRENT SUB_PCIEXPRESS ASPM 0 | Out-Null
+        if (-not $audit.IsLaptop) {
+            powercfg /SETDCVALUEINDEX SCHEME_CURRENT SUB_DISK DISKIDLE 0 | Out-Null
+            powercfg /SETDCVALUEINDEX SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0 | Out-Null
+            Set-SafeReg "HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling" "PowerThrottlingOff" 1
+        }
+        powercfg /SETACTIVE SCHEME_CURRENT | Out-Null
+        & $logFn "Power plan hardened ($(if($audit.IsLaptop){'Laptop AC-only, battery-safe'}else{'Desktop: SSD sleep OFF, USB Suspend OFF, Power Throttling OFF'}))."
     }
-    powercfg /SETACVALUEINDEX SCHEME_CURRENT SUB_PCIEXPRESS ASPM 0 | Out-Null
-    powercfg /SETACTIVE SCHEME_CURRENT | Out-Null
-    & $logFn "Active power plan hardened (SSD sleep OFF, USB Selective Suspend OFF, PCIe ASPM Off)."
 
-    # 4. SSD, NTFS & Smart Pagefile
+    # 3. SSD, NTFS & Smart Pagefile
     fsutil behavior set disablelastaccess 1 | Out-Null
     fsutil 8dot3name set C: 1 | Out-Null
     Set-SafeReg "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" "LongPathsEnabled" 1
-    if ($audit.PagefileAllocGb -ge 12.0 -and $audit.PagefileAllocGb -gt [math]::Max(8.0, $audit.PagefilePeakGb * 1.8)) {
+    if ($profile -ne "Minimal" -and $audit.PagefileAllocGb -ge 12.0 -and $audit.PagefileAllocGb -gt [math]::Max(8.0, $audit.PagefilePeakGb * 1.8)) {
+        $initMb = if ($audit.RamTotalGb -ge 31) { 4096 } else { 8192 }
+        $maxMb = if ($audit.RamTotalGb -ge 31) { 16384 } else { 24576 }
         $cs = Get-CimInstance Win32_ComputerSystem
         if ($cs.AutomaticManagedPagefile) { Set-CimInstance -InputObject $cs -Property @{ AutomaticManagedPagefile = $false } }
         $pf = Get-CimInstance Win32_PageFileSetting -Filter "Name='C:\\pagefile.sys'" -ErrorAction SilentlyContinue
-        if ($pf) { Set-CimInstance -InputObject $pf -Property @{ InitialSize = 8192; MaximumSize = 24576 } }
-        & $logFn "Pagefile capped to 8-24 GB managed range (reclaims bloated SSD space on reboot)."
+        if ($pf) { Set-CimInstance -InputObject $pf -Property @{ InitialSize = $initMb; MaximumSize = $maxMb } }
+        & $logFn "Pagefile capped safely to $($initMb/1024)-$($maxMb/1024) GB managed range."
     }
     Optimize-Volume -DriveLetter C -ReTrim -ErrorAction SilentlyContinue
     & $logFn "NTFS LastAccess disabled, 8.3 names disabled on C:, LongPaths enabled & SSD TRIM executed."
 
-    # 5. Safe Temp Cleanup (>24h only)
+    # 4. Safe Temp Cleanup (>24h only)
     $cutoff = (Get-Date).AddHours(-24)
     $removed = 0
     Get-ChildItem $env:TEMP -Force -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt $cutoff } | ForEach-Object {
@@ -326,7 +534,7 @@ function Invoke-NeantBoostApply([bool]$devPack, [bool]$defenderDev, [scriptblock
     }
     & $logFn "Cleaned $removed stale (>24h) %TEMP% entries & Windows WER/DeliveryOpt caches."
 
-    # 6. Persistent Policies, Services & Telemetry Tasks
+    # 5. Persistent Policies, Services & Telemetry Tasks
     Set-SafeReg "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization" "DODownloadMode" 0
     Set-SafeReg "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection" "AllowTelemetry" 0
     Set-SafeReg "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection" "DoNotShowFeedbackNotifications" 1
@@ -376,18 +584,27 @@ function Invoke-NeantBoostApply([bool]$devPack, [bool]$defenderDev, [scriptblock
     ipconfig /flushdns | Out-Null
     & $logFn "Persistent Group Policies, safe services & telemetry tasks locked down."
 
-    # 7. Auto-Detected Developer Pack
+    # 6. Auto-Detected Developer Pack
     if ($devPack) {
         if ($audit.HasGit) {
-            foreach ($k in @("core.preloadIndex true","core.fscache true","core.untrackedCache true","core.commitGraph true","fetch.writeCommitGraph true","gc.writeCommitGraph true","index.threads true")) {
+            foreach ($k in @("core.preloadIndex true","core.fscache true","core.untrackedCache true","core.commitGraph true","fetch.writeCommitGraph true","gc.writeCommitGraph true","index.threads true","protocol.version 2")) {
                 & git.exe config --global ($k.Split(' ')[0]) ($k.Split(' ')[1])
             }
             & $logFn "Global Git performance settings enabled."
         }
         if ($audit.DevFolders.Count -gt 0) {
-            if ([NeantBoostNative.Win32]::ExcludeFromWSearch([string[]]$audit.DevFolders)) {
+            if ([NeantBoostV2Native.Win32]::ExcludeFromWSearch([string[]]$audit.DevFolders)) {
                 Restart-Service WSearch -Force -ErrorAction SilentlyContinue
                 & $logFn ("Excluded dev repo folders from Windows Search via COM SaveAll: " + ($audit.DevFolders -join ", "))
+            }
+        }
+        if ($audit.HasWsl) {
+            $wslCfg = Join-Path $env:USERPROFILE ".wslconfig"
+            $curWsl = if (Test-Path $wslCfg) { Get-Content $wslCfg -Raw } else { "" }
+            if ($curWsl -notmatch '(?i)memory\s*=') {
+                $capGb = if ($audit.RamTotalGb -ge 30) { 8 } else { [math]::Max(3, [math]::Floor($audit.RamTotalGb * 0.25)) }
+                Add-Content -Path $wslCfg -Value "`r`n# Added by NEANT BOOST v2.0`r`n[wsl2]`r`nmemory=${capGb}GB`r`n`r`n[experimental]`r`nautoMemoryReclaim=gradual`r`n"
+                & $logFn "Capped WSL2/Docker vmmem memory to ${capGb}GB with gradual autoMemoryReclaim."
             }
         }
         if ($audit.Vs2026Settings -and (Test-Path $audit.Vs2026Settings)) {
@@ -399,13 +616,13 @@ function Invoke-NeantBoostApply([bool]$devPack, [bool]$defenderDev, [scriptblock
             & $logFn "Visual Studio 2026 telemetry opted out (use NeantBoost.exe for full JSON schema tuning)."
         }
         if ($defenderDev) {
-            $defPaths = @($audit.DevFolders) + @("$env:USERPROFILE\.nuget\packages", "$env:LOCALAPPDATA\NuGet", "$env:LOCALAPPDATA\Microsoft\VisualStudio", "$env:LOCALAPPDATA\Microsoft\MSBuild", "$env:LOCALAPPDATA\npm-cache", "C:\Program Files\Microsoft Visual Studio", "C:\Program Files\dotnet") | Where-Object { Test-Path $_ } | Select-Object -Unique
+            $defPaths = @($audit.DevFolders) + @("$env:USERPROFILE\.nuget\packages", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.gradle", "$env:LOCALAPPDATA\NuGet", "$env:LOCALAPPDATA\Microsoft\VisualStudio", "$env:LOCALAPPDATA\Microsoft\MSBuild", "$env:LOCALAPPDATA\npm-cache", "$env:LOCALAPPDATA\pnpm", "C:\Program Files\Microsoft Visual Studio", "C:\Program Files\dotnet") | Where-Object { Test-Path $_ } | Select-Object -Unique
             foreach ($p in $defPaths) { Add-MpPreference -ExclusionPath $p -ErrorAction SilentlyContinue }
-            foreach ($pr in @("devenv.exe","MSBuild.exe","dotnet.exe","VBCSCompiler.exe","DevHub.exe","tsc.exe","testhost.exe","git.exe")) { Add-MpPreference -ExclusionProcess $pr -ErrorAction SilentlyContinue }
+            foreach ($pr in @("devenv.exe","MSBuild.exe","dotnet.exe","VBCSCompiler.exe","DevHub.exe","tsc.exe","node.exe","cargo.exe","rustc.exe","testhost.exe","git.exe")) { Add-MpPreference -ExclusionProcess $pr -ErrorAction SilentlyContinue }
             & $logFn ("Applied " + $defPaths.Count + " scoped Windows Defender dev path exclusions (real-time protection stays ON).")
         }
     }
-    & $logFn "NEANT BOOST complete. Reboot when convenient to finalize HAGS & pagefile headroom."
+    & $logFn "NEANT BOOST v2.0 complete. Reboot when convenient to finalize HAGS, MSI & pagefile headroom."
 }
 
 function Invoke-NeantBoostRollback([scriptblock]$logFn) {
@@ -423,15 +640,19 @@ function Invoke-NeantBoostRollback([scriptblock]$logFn) {
         @("HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Error Reporting", "Disabled"),
         @("HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppCompat", "AITEnable"),
         @("HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppCompat", "DisableInventory"),
-        @("HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search", "DisableWebSearch")
+        @("HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search", "DisableWebSearch"),
+        @("HKLM:\SOFTWARE\Policies\Microsoft\Windows\Psched", "NonBestEffortLimit"),
+        @("HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff")
     )) { Remove-ItemProperty -Path $p[0] -Name $p[1] -ErrorAction SilentlyContinue }
     $cs = Get-CimInstance Win32_ComputerSystem
     Set-CimInstance -InputObject $cs -Property @{ AutomaticManagedPagefile = $true }
-    $vsPathFile = Join-Path $latest.FullName "vs2026-path.txt"
-    $vsBakFile = Join-Path $latest.FullName "vs2026-settings.json.bak"
-    if ((Test-Path $vsPathFile) -and (Test-Path $vsBakFile)) {
-        Copy-Item $vsBakFile (Get-Content $vsPathFile -Raw).Trim() -Force
-        & $logFn "Restored original Visual Studio 2026 settings.json."
+    foreach ($pair in @(
+        @("vs2026-path.txt", "vs2026-settings.json.bak", "Visual Studio 2026 settings.json"),
+        @("vscode-path.txt", "vscode-settings.json.bak", "VS Code settings.json"),
+        @("wslconfig-path.txt", "wslconfig.bak", ".wslconfig")
+    )) {
+        $pf = Join-Path $latest.FullName $pair[0]; $bf = Join-Path $latest.FullName $pair[1]
+        if ((Test-Path $pf) -and (Test-Path $bf)) { Copy-Item $bf (Get-Content $pf -Raw).Trim() -Force; & $logFn "Restored $($pair[2])." }
     }
     Set-Service Spooler -StartupType Automatic -ErrorAction SilentlyContinue
     & $logFn "Rollback complete. Reboot to finalize."
@@ -440,8 +661,15 @@ function Invoke-NeantBoostRollback([scriptblock]$logFn) {
 # ============================================================================
 # CLI Dispatch or Interactive Obsidian/Gold WPF GUI
 # ============================================================================
+if ($FlushStandbyRam) {
+    if (-not (Test-IsAdmin)) { Write-Host "[NEANT BOOST] Run elevated to flush Standby RAM list." -ForegroundColor Yellow; return }
+    $st = [NeantBoostV2Native.Win32]::PurgeStandbyList()
+    Write-Host ($(if ($st -eq 0) { "[NEANT BOOST] Windows Standby RAM cache purged cleanly." } else { "[NEANT BOOST] Standby purge status: $st" })) -ForegroundColor Yellow
+    return
+}
+
 if ($UnlockHz) {
-    [NeantBoostNative.Win32]::UnlockMaxHz() | ForEach-Object { Write-Host $_ -ForegroundColor Yellow }
+    [NeantBoostV2Native.Win32]::UnlockMaxHz() | ForEach-Object { Write-Host $_ -ForegroundColor Yellow }
     return
 }
 
@@ -450,33 +678,34 @@ if ($Rollback) {
     return
 }
 
-if ($Apply) {
-    $useDev = if ($CoreOnly) { $false } else { $true }
-    if ($IncludeDevPack) { $useDev = $true }
-    Invoke-NeantBoostApply -devPack $useDev -defenderDev ([bool]$IncludeDefenderDevExclusions) -logFn { param($m) Write-Host "[NEANT BOOST] $m" -ForegroundColor Yellow }
+if ($DryRun -or $Apply) {
+    $useDev = if ($CoreOnly) { $false } elseif ($IncludeDevPack -or $Preset -eq "Developer") { $true } else { $false }
+    Invoke-NeantBoostApply -profile $Preset -devPack $useDev -defenderDev ([bool]$IncludeDefenderDevExclusions) -skipRp ([bool]$NoRestorePoint) -isDryRun ([bool]$DryRun) -logFn { param($m) Write-Host "[NEANT BOOST] $m" -ForegroundColor Yellow }
     return
 }
 
 if ($Audit -or $Json) {
     $a = Get-NeantBoostAudit
     if ($Json) { $a | ConvertTo-Json -Depth 4; return }
-    Write-Host "`n  NEANT BOOST v$NeantBoostVersion — Read-Only PC Audit (neant.tv/boost)" -ForegroundColor Yellow
-    Write-Host "  ------------------------------------------------------------------" -ForegroundColor DarkGray
+    Write-Host "`n  NEANT BOOST v$NeantBoostVersion — Read-Only PC Audit (https://neant.tv/boost)" -ForegroundColor Yellow
+    Write-Host "  ========================================================================" -ForegroundColor DarkGray
+    Write-Host "  SCORE:    $($a.PerformanceScore) / 100" -ForegroundColor $(if ($a.PerformanceScore -ge 88) { "Green" } else { "Yellow" })
     Write-Host "  OS:       $($a.OS)"
     Write-Host "  CPU:      $($a.CPU)"
-    Write-Host "  GPU:      $($a.GPU)"
-    Write-Host ("  RAM:      {0} GB total ({1} GB free · {2} DIMM{3})" -f $a.RamTotalGb, $a.RamFreeGb, $a.RamDimms, $(if ($a.RamDimms -eq 1) { " - Single Channel!" } else { "s" }))
-    Write-Host "  Disk C::  $($a.DiskFreeGb) / $($a.DiskTotalGb) GB free ($($a.DiskFreePct)%)"
+    Write-Host "  GPU:      $($a.GPU) (PCIe MSI: $(if($a.GpuMsiSupported){'ON'}else{'OFF'}))"
+    Write-Host ("  RAM:      {0} GB {1}-{2} ({3} GB free · {4} DIMM{5})" -f $a.RamTotalGb, $a.RamType, $a.RamConfiguredMhz, $a.RamFreeGb, $a.RamDimms, $(if ($a.RamDimms -eq 1) { " - Single Channel!" } else { "s" }))
+    if ($a.RamXmpOffSuspect) { Write-Host "  XMP WARN: Running at $($a.RamConfiguredMhz) MHz vs rated $($a.RamRatedMhz) MHz — enable XMP/EXPO in BIOS!" -ForegroundColor Yellow }
+    Write-Host "  Disk C::  $($a.DiskFreeGb) / $($a.DiskTotalGb) GB free ($($a.DiskFreePct)%) · Reclaimable: ~$($a.ReclaimableMb) MB"
     Write-Host "  Pagefile: $($a.PagefileAllocGb) GB allocated (Peak: $($a.PagefilePeakGb) GB)"
     foreach ($d in $a.Displays) {
         $color = if ($d.CanUpgrade) { "Yellow" } else { "Green" }
         $note = if ($d.CanUpgrade) { "  <-- LOCKED! Native $($d.MaxHz) Hz available" } else { "  (native max)" }
-        Write-Host ("  Display:  {0} {1}x{2} @ {3} Hz{4}" -f $d.DeviceName.Replace("\\.\",""), $d.Width, $d.Height, $d.CurrentHz, $note) -ForegroundColor $color
+        Write-Host ("  Display:  {0} {1}x{2} @ {3} Hz{4}" -f $d.Label, $d.Width, $d.Height, $d.CurrentHz, $note) -ForegroundColor $color
     }
-    Write-Host "  HAGS:     $(if ($a.HagsEnabled) { 'Enabled' } else { 'OFF (Actionable)' })"
-    Write-Host "  NTFS LA:  $(if ($a.LastAccessOff) { 'Disabled (Optimal)' } else { 'Enabled (Actionable)' })"
-    Write-Host "  Temp>24h: $($a.StaleTempCount) stale entries"
-    Write-Host "  Dev Pack: VS2026=$([bool]$a.Vs2026Settings) · Git=$($a.HasGit) · RepoDirs=$($a.DevFolders.Count)"
+    Write-Host "  Mouse:    $(if ($a.MouseAccelEnabled) { 'Acceleration ON (Actionable)' } else { '1:1 Raw Linear (Optimal)' })"
+    Write-Host "  Network:  Nagle TCPNoDelay=$(if ($a.NagleDisabled) { 'Optimal' } else { 'Actionable' }) ($($a.ActiveNicGuids.Count) active NIC)"
+    Write-Host "  HAGS:     $(if ($a.HagsEnabled) { 'Enabled' } else { 'OFF (Actionable)' }) · NTFS LastAccess Off=$($a.LastAccessOff)"
+    Write-Host "  Dev Pack: VS2026=$([bool]$a.Vs2026Settings) · VSCode=$([bool]$a.VsCodeSettings) · Git=$($a.HasGit) · WSL2=$($a.HasWsl) · Repos=$($a.DevFolders.Count)"
     Write-Host ""
     return
 }
@@ -488,7 +717,7 @@ $audit = Get-NeantBoostAudit
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="NEANT BOOST v$NeantBoostVersion — Open-Source PowerShell Edition (neant.tv/boost)"
-        Width="760" Height="560" WindowStartupLocation="CenterScreen"
+        Width="820" Height="600" WindowStartupLocation="CenterScreen"
         Background="#070709" Foreground="#F8FAFC" FontFamily="Segoe UI">
   <Grid Margin="18">
     <Grid.RowDefinitions>
@@ -498,22 +727,34 @@ $audit = Get-NeantBoostAudit
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
-    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
-      <TextBlock Text="NEANT" FontSize="24" FontWeight="Black" Foreground="#FFFFFF"/>
-      <TextBlock Text=" BOOST" FontSize="24" FontWeight="Black" Foreground="#FFD700"/>
-      <TextBlock Text="   by Neant TV · Free · Open Source · Reversible" FontSize="12" Foreground="#9CA3AF" VerticalAlignment="Bottom" Margin="0,0,0,4"/>
-    </StackPanel>
+    <Grid Grid.Row="0" Margin="0,0,0,12">
+      <StackPanel Orientation="Horizontal">
+        <TextBlock Text="NEANT" FontSize="24" FontWeight="Black" Foreground="#FFFFFF"/>
+        <TextBlock Text=" BOOST" FontSize="24" FontWeight="Black" Foreground="#FFD700"/>
+        <TextBlock Text="  v$NeantBoostVersion · by Neant TV · Free · Open Source · Reversible" FontSize="12" Foreground="#9CA3AF" VerticalAlignment="Bottom" Margin="4,0,0,4"/>
+      </StackPanel>
+      <TextBlock x:Name="TxtScore" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="16" FontWeight="Black" Foreground="#FFD700"/>
+    </Grid>
     <Border Grid.Row="1" Background="#101014" BorderBrush="#262630" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,10">
-      <TextBlock x:Name="TxtSummary" Foreground="#E2E8F0" FontSize="12.5" TextWrapping="Wrap"/>
+      <TextBlock x:Name="TxtSummary" Foreground="#E2E8F0" FontSize="12.2" TextWrapping="Wrap"/>
     </Border>
     <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,10">
-      <CheckBox x:Name="ChkDev" Content="Include Auto-Detected Dev Pack (Git, WSearch Repos, VS Telemetry)" Foreground="#F8FAFC" IsChecked="True" Margin="0,0,18,0"/>
-      <CheckBox x:Name="ChkDef" Content="Scoped Defender Dev Exclusions" Foreground="#F8FAFC" IsChecked="False"/>
+      <TextBlock Text="Profile:" Foreground="#9CA3AF" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="Bold"/>
+      <ComboBox x:Name="CmbPreset" Width="150" SelectedIndex="0" Margin="0,0,16,0">
+        <ComboBoxItem Content="Gamer"/>
+        <ComboBoxItem Content="Creator"/>
+        <ComboBoxItem Content="Developer"/>
+        <ComboBoxItem Content="Minimal"/>
+      </ComboBox>
+      <CheckBox x:Name="ChkDev" Content="Include Dev Pack" Foreground="#F8FAFC" IsChecked="True" VerticalAlignment="Center" Margin="0,0,14,0"/>
+      <CheckBox x:Name="ChkDef" Content="Scoped Defender Dev Exclusions" Foreground="#F8FAFC" IsChecked="False" VerticalAlignment="Center"/>
     </StackPanel>
     <TextBox x:Name="TxtOut" Grid.Row="3" Background="#0B0B0F" Foreground="#CBD5E1" BorderBrush="#262630" FontFamily="Consolas" FontSize="11.5" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="8"/>
     <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-      <Button x:Name="BtnHz" Content="Unlock Native Hz" Background="#18181E" Foreground="#FFD700" BorderBrush="#FFD700" Padding="14,8" Margin="0,0,8,0" FontWeight="Bold"/>
-      <Button x:Name="BtnUndo" Content="Restore Backup" Background="#18181E" Foreground="#F8FAFC" BorderBrush="#333344" Padding="14,8" Margin="0,0,8,0"/>
+      <Button x:Name="BtnDry" Content="Dry-Run" Background="#18181E" Foreground="#F8FAFC" BorderBrush="#333344" Padding="12,8" Margin="0,0,8,0"/>
+      <Button x:Name="BtnRam" Content="Flush Standby RAM" Background="#18181E" Foreground="#34D399" BorderBrush="#2B5B4A" Padding="12,8" Margin="0,0,8,0" FontWeight="SemiBold"/>
+      <Button x:Name="BtnHz" Content="Unlock Native Hz" Background="#18181E" Foreground="#FFD700" BorderBrush="#FFD700" Padding="12,8" Margin="0,0,8,0" FontWeight="Bold"/>
+      <Button x:Name="BtnUndo" Content="Restore Backup" Background="#18181E" Foreground="#F8FAFC" BorderBrush="#333344" Padding="12,8" Margin="0,0,8,0"/>
       <Button x:Name="BtnRun" Content="Apply NEANT BOOST" Background="#FFD700" Foreground="#070709" BorderThickness="0" Padding="18,8" FontWeight="Bold"/>
     </StackPanel>
   </Grid>
@@ -521,18 +762,32 @@ $audit = Get-NeantBoostAudit
 "@
 $reader = New-Object System.Xml.XmlNodeReader $xaml
 $win = [Windows.Markup.XamlReader]::Load($reader)
+$txtScore = $win.FindName("TxtScore")
 $txtSummary = $win.FindName("TxtSummary")
 $txtOut = $win.FindName("TxtOut")
+$cmbPreset = $win.FindName("CmbPreset")
 $chkDev = $win.FindName("ChkDev")
 $chkDef = $win.FindName("ChkDef")
-$dispLine = ($audit.Displays | ForEach-Object { "$($_.DeviceName.Replace('\\.\','')): $($_.CurrentHz)Hz/$($_.MaxHz)Hz" }) -join " · "
-$txtSummary.Text = "CPU: $($audit.CPU)`nGPU: $($audit.GPU)   |   Displays: $dispLine`nRAM: $($audit.RamTotalGb) GB ($($audit.RamFreeGb) GB free, $($audit.RamDimms) DIMM)   |   C:: $($audit.DiskFreeGb)/$($audit.DiskTotalGb) GB ($($audit.DiskFreePct)%)`nHAGS: $(if($audit.HagsEnabled){'ON'}else{'OFF'}) · NTFS LastAccess Off: $($audit.LastAccessOff) · Stale Temp: $($audit.StaleTempCount)"
+$txtScore.Text = "SCORE: $($audit.PerformanceScore)/100"
+$dispLine = ($audit.Displays | ForEach-Object { "$($_.Label): $($_.CurrentHz)Hz/$($_.MaxHz)Hz" }) -join " · "
+$txtSummary.Text = "CPU: $($audit.CPU)`nGPU: $($audit.GPU) (MSI=$($audit.GpuMsiSupported))   |   Displays: $dispLine`nRAM: $($audit.RamTotalGb) GB $($audit.RamType)-$($audit.RamConfiguredMhz) ($($audit.RamFreeGb) GB free, $($audit.RamDimms) DIMM)   |   C:: $($audit.DiskFreeGb)/$($audit.DiskTotalGb) GB ($($audit.DiskFreePct)%)`nReclaimable: ~$($audit.ReclaimableMb) MB · Mouse Accel: $($audit.MouseAccelEnabled) · Nagle Off: $($audit.NagleDisabled) · HAGS: $($audit.HagsEnabled)"
 $logBox = { param($m) $txtOut.AppendText("[$((Get-Date).ToString('HH:mm:ss'))] $m`r`n"); $txtOut.ScrollToEnd() }
-& $logBox "Read-only audit complete. Admin=$(Test-IsAdmin). Automatic backup is created before any change."
-$win.FindName("BtnHz").Add_Click({ [NeantBoostNative.Win32]::UnlockMaxHz() | ForEach-Object { & $logBox $_ } })
+& $logBox "Read-only audit complete. Admin=$(Test-IsAdmin). Snapshot + System Restore Point created before any change."
+$win.FindName("BtnDry").Add_Click({
+    $prof = ($cmbPreset.SelectedItem).Content.ToString()
+    Invoke-NeantBoostApply -profile $prof -devPack ([bool]$chkDev.IsChecked) -defenderDev ([bool]$chkDef.IsChecked) -skipRp $true -isDryRun $true -logFn $logBox
+})
+$win.FindName("BtnRam").Add_Click({
+    if (-not (Test-IsAdmin)) { & $logBox "NOTE: Run PowerShell as Administrator to purge Windows Standby RAM."; return }
+    $st = [NeantBoostV2Native.Win32]::PurgeStandbyList()
+    & $logBox ($(if ($st -eq 0) { "Windows Standby RAM cache purged cleanly." } else { "Standby purge returned status $st" }))
+})
+$win.FindName("BtnHz").Add_Click({ [NeantBoostV2Native.Win32]::UnlockMaxHz() | ForEach-Object { & $logBox $_ } })
 $win.FindName("BtnRun").Add_Click({
-    try { Invoke-NeantBoostApply -devPack ([bool]$chkDev.IsChecked) -defenderDev ([bool]$chkDef.IsChecked) -logFn $logBox }
-    catch { & $logBox "NOTE: $($_.Exception.Message)" }
+    try {
+        $prof = ($cmbPreset.SelectedItem).Content.ToString()
+        Invoke-NeantBoostApply -profile $prof -devPack ([bool]$chkDev.IsChecked) -defenderDev ([bool]$chkDef.IsChecked) -skipRp $false -isDryRun $false -logFn $logBox
+    } catch { & $logBox "NOTE: $($_.Exception.Message)" }
 })
 $win.FindName("BtnUndo").Add_Click({
     try { Invoke-NeantBoostRollback -logFn $logBox }

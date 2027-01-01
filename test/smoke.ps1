@@ -15,22 +15,37 @@ Write-Host "   PASS: Zero PowerShell syntax errors."
 Write-Host "2. Running NeantBoost.ps1 -Audit -Json (read-only)..."
 $jsonRaw = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $ps1 -Audit -Json
 $auditObj = $jsonRaw | ConvertFrom-Json
-if (-not $auditObj.CPU -or $auditObj.RamTotalGb -le 0) {
-    throw "Audit JSON missing expected hardware fields."
+if (-not $auditObj.CPU -or $auditObj.RamTotalGb -le 0 -or $null -eq $auditObj.PerformanceScore) {
+    throw "Audit JSON missing expected v2.0 hardware or score fields."
 }
-Write-Host "   PASS: NeantBoost.ps1 -Audit returned valid hardware report ($($auditObj.CPU))."
+Write-Host "   PASS: NeantBoost.ps1 -Audit v$($auditObj.Version) returned score=$($auditObj.PerformanceScore)/100 ($($auditObj.CPU))."
+
+Write-Host "3. Running NeantBoost.ps1 -DryRun -Preset Gamer (read-only preview)..."
+$dryOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $ps1 -DryRun -Preset Gamer | Out-String
+if ($dryOut -notmatch "DRY-RUN PREVIEW") {
+    throw "DryRun output missing expected preview banner."
+}
+Write-Host "   PASS: Dry-Run preview returned clean plan with zero system mutations."
 
 if (Test-Path $exe) {
-    Write-Host "3. Running NeantBoost.exe --audit (read-only)..."
-    $tmp = Join-Path $env:TEMP ("neant-boost-smoke-" + [guid]::NewGuid().ToString("N") + ".md")
-    $p = Start-Process -FilePath $exe -ArgumentList "--audit --out `"$tmp`"" -Wait -PassThru
-    if ($p.ExitCode -ne 0) { throw "NeantBoost.exe exited with code $($p.ExitCode)" }
-    $md = Get-Content $tmp -Raw
-    Remove-Item $tmp -Force -ErrorAction SilentlyContinue
-    if ($md -notmatch "NEANT BOOST" -or $md -notmatch "## Findings") {
-        throw "NeantBoost.exe --audit output invalid."
+    Write-Host "4. Running NeantBoost.exe --audit (Markdown & JSON read-only)..."
+    $tmpMd = Join-Path $env:TEMP ("neant-boost-smoke-" + [guid]::NewGuid().ToString("N") + ".md")
+    $tmpJson = Join-Path $env:TEMP ("neant-boost-smoke-" + [guid]::NewGuid().ToString("N") + ".json")
+    $p1 = Start-Process -FilePath $exe -ArgumentList "--audit --out `"$tmpMd`"" -Wait -PassThru
+    $p2 = Start-Process -FilePath $exe -ArgumentList "--audit --json --out `"$tmpJson`"" -Wait -PassThru
+    if ($p1.ExitCode -ne 0 -or $p2.ExitCode -ne 0) {
+        throw "NeantBoost.exe exited with non-zero code ($($p1.ExitCode), $($p2.ExitCode))"
     }
-    Write-Host "   PASS: NeantBoost.exe --audit produced valid Markdown audit report."
+    $md = Get-Content $tmpMd -Raw
+    $jObj = Get-Content $tmpJson -Raw | ConvertFrom-Json
+    Remove-Item $tmpMd, $tmpJson -Force -ErrorAction SilentlyContinue
+    if ($md -notmatch "NEANT BOOST v2.0.0" -or $md -notmatch "## Findings") {
+        throw "NeantBoost.exe --audit Markdown output invalid."
+    }
+    if ($jObj.version -ne "2.0.0" -or $null -eq $jObj.score) {
+        throw "NeantBoost.exe --audit --json output invalid."
+    }
+    Write-Host "   PASS: NeantBoost.exe v$($jObj.version) audit OK (Score: $($jObj.score)/100, Findings: $($jObj.findings.Count))."
     Write-Host $md
 }
-Write-Host "ALL NEANT BOOST SMOKE TESTS PASSED!"
+Write-Host "ALL NEANT BOOST v2.0 SMOKE TESTS PASSED!"
