@@ -1,0 +1,47 @@
+name: Build & Verify NEANT BOOST
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@c2fa09998d660681f29a8f1b818c264982532948 # v4.3.1
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build NeantBoost.exe (net48 WPF)
+        run: dotnet build src/NeantBoost/NeantBoost.csproj -c Release
+
+      - name: Run Smoke Tests (PowerShell AST + CLI Audit)
+        shell: pwsh
+        run: ./test/smoke.ps1
+
+      - name: Generate SHA256SUMS
+        shell: pwsh
+        run: |
+          $exe = "src/NeantBoost/bin/Release/net48/NeantBoost.exe"
+          $h1 = (Get-FileHash $exe -Algorithm SHA256).Hash
+          $h2 = (Get-FileHash "NeantBoost.ps1" -Algorithm SHA256).Hash
+          @("$h1  NeantBoost.exe", "$h2  NeantBoost.ps1") | Set-Content SHA256SUMS.txt -Encoding ASCII
+          Get-Content SHA256SUMS.txt
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: neant-boost-win-x64
+          path: |
+            src/NeantBoost/bin/Release/net48/NeantBoost.exe
+            NeantBoost.ps1
+            SHA256SUMS.txt
